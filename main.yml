@@ -17,6 +17,15 @@
           - htop
         state: present
 
+    # Adds the key if missing and leaves any other authorized key alone, so every
+    # server provably trusts the same automation key and nothing is locked out.
+    - name: Ensure the automation user authorizes the automation key
+      ansible.posix.authorized_key:
+        user: "{{ ansible_user }}"
+        key: "{{ lookup('ansible.builtin.file', (ansible_ssh_private_key_file | expanduser) ~ '.pub') }}"
+        exclusive: false
+        state: present
+
 - name: Provision web servers
   hosts: web_server
   become: true

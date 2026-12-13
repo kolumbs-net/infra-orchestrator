@@ -123,6 +123,7 @@ Should connect without a password prompt. Once confirmed, Ansible is ready to us
 
 ```bash
 ansible-galaxy install -r requirements.yml
+ansible-galaxy collection install -r requirements.yml
 ```
 
 ### 2 — Populate and encrypt secrets
