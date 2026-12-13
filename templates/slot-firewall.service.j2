@@ -1,0 +1,16 @@
+# Managed by infra-orchestrator: loads the service slot firewall before the
+# network comes up, so a slot port is never open to the LAN.
+[Unit]
+Description=Service slot firewall
+DefaultDependencies=no
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f {{ slot_firewall_rules }}
+ExecStop=/usr/sbin/nft delete table inet kolumbs_slots
+
+[Install]
+WantedBy=sysinit.target

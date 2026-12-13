@@ -48,17 +48,37 @@ uv_url: "https://github.com/astral-sh/uv/releases/download/{{ uv_version }}/uv-{
 rustup_url: "https://static.rust-lang.org/rustup/archive/{{ rustup_version }}/{{ toolchain_target }}/rustup-init"
 
 # --- Service slots (see tasks/service_slot.yml and the README) ---
+# Each host lists its own slots in host_vars/<host>.yml; a host without any has none.
 # Ports and routes are internal details of the machine, so they live in the vault,
 # as do the port ranges each exposure must fall in.
-service_slots:
-  - name: botforge
-    ports:
-      - { env: PORT, port: "{{ vault_botforge_port }}", protocol: tcp,
-          exposure: external, route: "{{ vault_botforge_route }}", route_scheme: ws }
-      - { env: WHATSAPP_PORT, port: "{{ vault_botforge_whatsapp_port }}", protocol: tcp,
-          exposure: external, route: "{{ vault_botforge_whatsapp_route }}", route_scheme: http }
-  - name: telemetry
-    ports:
-      - { env: PORT, port: "{{ vault_telemetry_port }}", protocol: udp, exposure: internal }
-      - { env: TELEMETRY_API_PORT, port: "{{ vault_telemetry_api_port }}", protocol: tcp,
-          exposure: external, route: "{{ vault_telemetry_api_route }}", route_scheme: http }
+service_slots: []
+
+# Every server's slots together: names, ports and routes are unique across hosts.
+all_service_slots: "{{ groups['servers'] | map('extract', hostvars, 'service_slots') | flatten(levels=1) }}"
+all_slot_ports: "{{ all_service_slots | map(attribute='ports', default=[]) | flatten(levels=1) | map(attribute='port') | map('int') | list }}"
+all_slot_routes: "{{ all_service_slots | map(attribute='ports', default=[]) | flatten(levels=1) | selectattr('route', 'defined') | map(attribute='route') | list }}"
+
+# The address each host has on the LAN: the web server proxies routes to slots on
+# other hosts there, and those hosts let only the web server reach them.
+lan_address: "{{ vault_lan_addresses[inventory_hostname] }}"
+
+# Slots with public routes, with the host each runs on (tasks/service_routes.yml).
+routed_slots: >-
+  {%- set out = [] -%}
+  {%- for h in groups['servers'] -%}
+  {%- for s in hostvars[h].service_slots if s.ports | default([]) | selectattr('route', 'defined') | list -%}
+  {%- set _ = out.append({'host': h, 'slot': s}) -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {{ out }}
+
+# Ports on this host that the web server routes to across the LAN, and the address
+# they admit (tasks/slot_firewall.yml).
+slot_lan_ports: >-
+  {{ [] if inventory_hostname in groups['web_server'] | default([]) else
+     service_slots | map(attribute='ports', default=[]) | flatten(levels=1)
+     | selectattr('route', 'defined') | map(attribute='port') | map('int') | list }}
+slot_web_server_address: "{{ hostvars[groups['web_server'][0]].lan_address }}"
+
+slot_firewall_rules: /etc/kolumbs/slot-firewall.nft
+slot_firewall_unit: kolumbs-slot-firewall

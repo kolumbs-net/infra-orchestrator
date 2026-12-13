@@ -83,8 +83,8 @@
     - name: Toolchain
       ansible.builtin.import_tasks: tasks/toolchain.yml
 
-- name: Provision GitHub Actions Runner (Pi)
-  hosts: pi-server-1
+- name: Provision GitHub Actions runners
+  hosts: servers
   become: true
   pre_tasks:
     - name: Detect userland architecture
@@ -140,12 +140,12 @@
         hide_sensitive_logs: false
         github_actions_architecture: "{{ runner_arch }}"
         runner_user: "{{ github_runner_user }}"
-        runner_name: "pi-server-1"
+        runner_name: "{{ inventory_hostname }}"
         runner_labels:
-          - pi-server-1
+          - "{{ inventory_hostname }}"
 
-- name: Provision service slots (pi-server-1)
-  hosts: pi-server-1
+- name: Provision service slots
+  hosts: servers
   become: true
   tasks:
     - name: Check the service slots
@@ -160,7 +160,20 @@
       vars:
         slot_name: "{{ slot.name }}"
         slot_ports: "{{ slot.ports | default([]) }}"
-        slot_routes: "{{ slot_ports | selectattr('route', 'defined') | list }}"
+        slot_groups: "{{ slot.groups | default([]) }}"
+
+    - name: Slot firewall
+      ansible.builtin.import_tasks: tasks/slot_firewall.yml
+
+- name: Public routes to the service slots
+  hosts: web_server
+  become: true
+  tasks:
+    - name: Check the service slots
+      ansible.builtin.import_tasks: tasks/service_slots_check.yml
+
+    - name: Routes
+      ansible.builtin.import_tasks: tasks/service_routes.yml
 
   handlers:
     - name: Apache handlers

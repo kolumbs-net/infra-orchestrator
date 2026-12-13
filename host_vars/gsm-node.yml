@@ -1,0 +1,10 @@
+---
+ansible_host: "{{ lan_address }}"
+ansible_port: "{{ vault_gsm_node_ssh_port | default(vault_ssh_port) }}"
+
+service_slots:
+  - name: voiceapi
+    groups: [dialout]
+    ports:
+      - { env: VOICEAPI_PORT, port: "{{ vault_voiceapi_port }}", protocol: tcp,
+          exposure: external, route: "{{ vault_voiceapi_route }}", route_scheme: ws }

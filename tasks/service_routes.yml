@@ -1,0 +1,39 @@
+---
+# Public routes for the service slots of every server, written on the web server:
+# one file per slot, proxying to localhost for its own slots and across the LAN
+# to the slot's host for the others.
+
+# hostvars leaves an undefined address as unrendered text, which would end up in
+# the route.
+- name: "Routes: the LAN address of every other host with routed slots is in the vault"
+  ansible.builtin.assert:
+    that:
+      - hostvars[item].lan_address is match('^[A-Za-z0-9.:-]+$')
+    fail_msg: >-
+      {{ item }} has routed slots but no LAN address; add it to vault_lan_addresses
+      with: ansible-vault edit group_vars/all/vault.yml
+    quiet: true
+  loop: "{{ routed_slots | map(attribute='host') | unique | reject('equalto', inventory_hostname) }}"
+
+- name: "Routes: {{ item.slot.name }}"
+  ansible.builtin.template:
+    src: service.route.conf.j2
+    dest: "{{ apache_routes_dir }}/{{ item.slot.name }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ routed_slots }}"
+  loop_control:
+    label: "{{ item.slot.name }}"
+  vars:
+    slot_name: "{{ item.slot.name }}"
+    slot_routes: "{{ item.slot.ports | default([]) | selectattr('route', 'defined') | list }}"
+    slot_upstream: "{{ 'localhost' if item.host == inventory_hostname else hostvars[item.host].lan_address }}"
+  notify: Reload Apache
+
+- name: "Routes: none for {{ item }}"
+  ansible.builtin.file:
+    path: "{{ apache_routes_dir }}/{{ item }}.conf"
+    state: absent
+  loop: "{{ all_service_slots | map(attribute='name') | difference(routed_slots | map(attribute='slot') | map(attribute='name')) }}"
+  notify: Reload Apache

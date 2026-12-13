@@ -1,0 +1,71 @@
+---
+# A port routed from the web server to a slot on another host listens on the LAN;
+# this admits only the web server (and the host itself) to it. It is its own
+# nftables table with an accepting policy, so it only ever drops traffic to those
+# ports and leaves any other firewall on the host as it is.
+
+- name: "Slot firewall: rules for ports routed from the web server"
+  when: slot_lan_ports | length > 0
+  block:
+    - name: "Slot firewall: the web server's LAN address is in the vault"
+      ansible.builtin.assert:
+        that:
+          - slot_web_server_address is match('^[0-9.]+$')
+        fail_msg: >-
+          Add the web server's IPv4 address to vault_lan_addresses with:
+          ansible-vault edit group_vars/all/vault.yml
+        quiet: true
+
+    - name: "Slot firewall: nftables is installed"
+      ansible.builtin.apt:
+        name: nftables
+        state: present
+
+    - name: "Slot firewall: rules"
+      ansible.builtin.template:
+        src: slot-firewall.nft.j2
+        dest: "{{ slot_firewall_rules }}"
+        owner: root
+        group: root
+        mode: "0644"
+        validate: nft -c -f %s
+      register: slot_firewall_rules_file
+
+    - name: "Slot firewall: unit that loads them at boot"
+      ansible.builtin.template:
+        src: slot-firewall.service.j2
+        dest: "/etc/systemd/system/{{ slot_firewall_unit }}.service"
+        owner: root
+        group: root
+        mode: "0644"
+      register: slot_firewall_unit_file
+
+    - name: "Slot firewall: enabled and loaded"
+      ansible.builtin.systemd_service:
+        name: "{{ slot_firewall_unit }}"
+        enabled: true
+        state: started
+        daemon_reload: "{{ slot_firewall_unit_file.changed }}"
+
+    - name: "Slot firewall: reload if its rules changed"
+      ansible.builtin.command: systemctl restart {{ slot_firewall_unit }}
+      when: slot_firewall_rules_file.changed or slot_firewall_unit_file.changed
+      changed_when: true
+
+- name: "Slot firewall: none on this host"
+  when: slot_lan_ports | length == 0
+  block:
+    - name: "Slot firewall: stopped and disabled"
+      ansible.builtin.systemd_service:
+        name: "{{ slot_firewall_unit }}"
+        enabled: false
+        state: stopped
+      failed_when: false
+
+    - name: "Slot firewall: files removed"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ slot_firewall_rules }}"
+        - "/etc/systemd/system/{{ slot_firewall_unit }}.service"
