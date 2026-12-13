@@ -37,6 +37,8 @@ apache_tls_vhost: /etc/apache2/sites-enabled/kolumbs-ssl.conf
 apache_routes_dir: /etc/apache2/kolumbs.net.d
 
 # --- Build toolchain provided to deployment pipelines (see tasks/toolchain.yml) ---
+# Which ones a host provides; a host may list fewer in its host_vars.
+toolchains: [python, uv, rust]
 python_version: "3.11.2"   # the distribution's python3.11, matching piwheels
 uv_version: "0.13.0"
 rustup_version: "1.29.1"

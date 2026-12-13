@@ -3,6 +3,9 @@ ansible_host: "{{ lan_address }}"
 ansible_port: "{{ vault_gsm_node_ssh_port | default(22) }}"
 ssh_jump_host: pi-server-1
 
+# Everything this host runs is built in Rust.
+toolchains: [rust]
+
 service_slots:
   - name: voiceapi
     groups: [dialout]

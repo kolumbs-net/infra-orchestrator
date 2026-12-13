@@ -183,6 +183,8 @@ ansible-playbook main.yml --check --diff
 
 Infra owns the toolchain on every host. Pipelines build on the host that runs the service, using exactly what this repository installs, and never install toolchains of their own. One version of each serves every service on a host.
 
+A host provides the toolchains its `toolchains` lists (default `[python, uv, rust]`; gsm-node only `[rust]`), and its manifest names only those.
+
 | Toolchain | Source | Pinned in `vars.yml` |
 |---|---|---|
 | Python | the distribution's `python3.11` and `python3.11-venv` — what piwheels builds against | `python_version` |
