@@ -27,7 +27,7 @@ infra-orchestrator/
 │       └── vars.yml         # Silent bridge (safe to commit — no real data)
 └── host_vars/
     ├── pi-server-1.yml      # Address, and the service slots it runs
-    └── gsm-node.yml         # Address from the vault, and the service slots it runs
+    └── gsm-node.yml         # LAN address, reached through pi-server-1; its service slots
 ```
 
 This repository uses a **zero-knowledge configuration**: even with full read access to the repo, an observer learns nothing about usernames, IPs, ports, or credentials without the vault password.
@@ -105,6 +105,12 @@ Its username comes from `vault_github_runner_user`. Workflow jobs execute as thi
 
 ```bash
 ssh -i ~/.ssh/id_ed25519 <username>@<device-ip>
+```
+
+A device with no public SSH entry of its own (see `ssh_jump_host` under [Adding new devices](#adding-new-devices)) is reached through the jump host, for the bootstrap as well:
+
+```bash
+ssh -J <username>@<jump-host>:<port> <admin-user>@<device-lan-ip>
 ```
 
 Should connect without a password prompt. Once confirmed, Ansible is ready to use.
@@ -297,5 +303,5 @@ For roles (e.g. GitHub Actions runner), check the role's documentation for a rem
 1. Bootstrap the automation user on it (see [First-time server bootstrap](#first-time-server-bootstrap-manual)).
 2. Add the host to `inventory.ini` under the appropriate group (or a new one), with a neutral name: it becomes the runner's name and label.
 3. Add its LAN address to `vault_lan_addresses` in `group_vars/all/vault.yml`, and any other new secrets (with `vault_` prefix) with a corresponding bridge entry in `group_vars/all/vars.yml`.
-4. Create `host_vars/<hostname>.yml` for device-specific variables (`ansible_host`, its `service_slots`).
+4. Create `host_vars/<hostname>.yml` for device-specific variables (`ansible_host`, its `service_slots`). A device on the LAN gets no public SSH entry of its own: set `ssh_jump_host` to a host that has one, and Ansible reaches it through that host (with the jump host's user, key and port) at its LAN address and `ansible_port`. Deploys need no inbound access at all — the runner connects out to GitHub.
 5. A host in `servers` gets the common packages, the toolchain, a runner and its slots from the existing plays; other device types need a new play in `main.yml`.

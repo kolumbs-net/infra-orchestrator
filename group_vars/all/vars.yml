@@ -6,6 +6,13 @@
 ansible_user: "{{ vault_ansible_user }}"
 ansible_ssh_private_key_file: "{{ vault_ansible_ssh_private_key_file }}"
 ansible_port: "{{ vault_ssh_port }}"
+# A host that sets ssh_jump_host is reached through that host (one public SSH
+# entry for the whole LAN): the hop uses the jump host's own user, key and port.
+ansible_ssh_common_args: >-
+  {%- if ssh_jump_host is defined -%}
+  {%- set j = hostvars[ssh_jump_host] -%}
+  -o ProxyCommand="ssh -W %h:%p -i {{ j.ansible_ssh_private_key_file }} -p {{ j.ansible_port }} {{ j.ansible_user }}@{{ j.ansible_host }}"
+  {%- endif -%}
 ansible_python_interpreter: /usr/bin/python3
 
 github_runner_registration_token: "{{ vault_github_runner_registration_token }}"
