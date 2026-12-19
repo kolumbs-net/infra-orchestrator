@@ -24,14 +24,15 @@ infra-orchestrator/
 │   └── apache.yml           # Config test, then reload
 ├── group_vars/
 │   └── all/
-│       ├── vault.yml        # AES-256 encrypted secrets  ← MUST be encrypted
+│       ├── vault.example.yml  # Template for vault.yml (placeholders only)
+│       ├── vault.yml        # Not in the repo: your encrypted machine details
 │       └── vars.yml         # Silent bridge (safe to commit — no real data)
 └── host_vars/
     ├── pi-server-1.yml      # Address, and the service slots it runs
     └── gsm-node.yml         # LAN address, reached through pi-server-1; its service slots
 ```
 
-This repository uses a **zero-knowledge configuration**: even with full read access to the repo, an observer learns nothing about usernames, IPs, ports, or credentials without the vault password.
+This repository uses a **zero-knowledge configuration**: the repository holds no usernames, IPs, ports or credentials. They live in `group_vars/all/vault.yml`, which is not committed: it stays on the operator's machine, encrypted with ansible-vault (keep a backup of it, e.g. in a password manager).
 
 ---
 
@@ -131,9 +132,10 @@ ansible-galaxy collection install -r requirements.yml
 
 Variables are split across two files:
 
-- **`group_vars/all/vault.yml`** — sensitive values (credentials, IPs, ports). Every variable here uses a `vault_` prefix. Fill in all placeholder values, then encrypt the file before committing:
+- **`group_vars/all/vault.yml`** — sensitive values (credentials, IPs, ports). Every variable here uses a `vault_` prefix. It is ignored by git and never committed; start from the template, fill in every value, then encrypt it:
 
 ```bash
+cp group_vars/all/vault.example.yml group_vars/all/vault.yml
 ansible-vault encrypt group_vars/all/vault.yml
 ```
 
@@ -173,10 +175,10 @@ ansible-playbook main.yml --check --diff
 
 ## Security notes
 
-* **`group_vars/all/vault.yml` must be AES-256 encrypted** before any commit — see step 2 above.
+* **`group_vars/all/vault.yml` is never committed** (git ignores it) and stays encrypted at rest — see step 2 above. Until 2026-12-19 it was committed encrypted, so earlier history holds those values: change the vault password and the values that can change over time.
 * Ansible prompts for the vault password on each run — no plaintext password file is used or needed.
 * `group_vars/all/vars.yml` contains only non-sensitive values and `{{ vault_* }}` references — it is safe to commit as-is.
-* No plain-text secrets, IPs, usernames, or ports appear anywhere in the repository.
+* No secrets, IPs, usernames, or ports appear anywhere in the repository, encrypted or not.
 * **`vault_github_runner_registration_token`** is only needed when provisioning or reinstalling a runner — use a short-lived PAT (e.g. 1-day expiry, `repo` scope) and revoke it once provisioning is done.
 
 ---
@@ -309,6 +311,6 @@ For roles (e.g. GitHub Actions runner), check the role's documentation for a rem
 
 1. Bootstrap the automation user on it (see [First-time server bootstrap](#first-time-server-bootstrap-manual)).
 2. Add the host to `inventory.ini` under the appropriate group (or a new one), with a neutral name: it becomes the runner's name and label.
-3. Add its LAN address to `vault_lan_addresses` in `group_vars/all/vault.yml`, and any other new secrets (with `vault_` prefix) with a corresponding bridge entry in `group_vars/all/vars.yml`.
+3. Add its LAN address to `vault_lan_addresses` in `group_vars/all/vault.yml`, and any other new secrets (with `vault_` prefix) with a corresponding bridge entry in `group_vars/all/vars.yml`; add each new key, with a placeholder, to `vault.example.yml`.
 4. Create `host_vars/<hostname>.yml` for device-specific variables (`ansible_host`, its `service_slots`). A device on the LAN gets no public SSH entry of its own: set `ssh_jump_host` to a host that has one, and Ansible reaches it through that host (with the jump host's user, key and port) at its LAN address and `ansible_port`. Deploys need no inbound access at all — the runner connects out to GitHub.
 5. A host in `servers` gets the common packages, the toolchain, a runner and its slots from the existing plays; other device types need a new play in `main.yml`.
