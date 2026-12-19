@@ -1,6 +1,9 @@
 # Managed by infra-orchestrator: public route for the {{ slot_name }} service slot.
 {% for p in slot_routes %}
-{% if p.route_scheme | default('ws') == 'http' %}
+{% if p.route_scheme | default('ws') == 'http+ws' %}
+ProxyPass "{{ p.route }}" "http://{{ slot_upstream }}:{{ p.port }}/" upgrade=websocket
+ProxyPassReverse "{{ p.route }}" "http://{{ slot_upstream }}:{{ p.port }}/"
+{% elif p.route_scheme | default('ws') == 'http' %}
 ProxyPass "{{ p.route }}" "http://{{ slot_upstream }}:{{ p.port }}/"
 ProxyPassReverse "{{ p.route }}" "http://{{ slot_upstream }}:{{ p.port }}/"
 {% else %}

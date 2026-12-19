@@ -13,3 +13,7 @@ service_slots:
       - { env: PORT, port: "{{ vault_telemetry_port }}", protocol: udp, exposure: internal }
       - { env: TELEMETRY_API_PORT, port: "{{ vault_telemetry_api_port }}", protocol: tcp,
           exposure: external, route: "{{ vault_telemetry_api_route }}", route_scheme: http }
+  - name: authd
+    ports:
+      - { env: AUTHD_PORT, port: "{{ vault_authd_port }}", protocol: tcp,
+          exposure: external, vhost: "{{ vault_authd_vhost }}" }

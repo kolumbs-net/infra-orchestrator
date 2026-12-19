@@ -17,7 +17,8 @@ infra-orchestrator/
 │   ├── service_slots_check.yml  # Checks every slot before any is changed
 │   ├── service_slot.yml     # Everything one service needs from the host
 │   ├── slot_firewall.yml    # Admits only the web server to ports routed across the LAN
-│   └── service_routes.yml   # Every server's public routes, on the web server
+│   ├── service_routes.yml   # Every server's public routes, on the web server
+│   └── service_vhosts.yml   # Whole hosts (own name + certificate) proxied to a web-server slot
 ├── templates/               # Toolchain manifest, service unit, sudoers, route, firewall
 ├── handlers/
 │   └── apache.yml           # Config test, then reload
@@ -233,7 +234,8 @@ What a slot provides:
 | `/opt/<service>` | owned by the runner, group-owned by the service, setgid `2750`: releases and anything the pipeline writes are readable by the service, and nobody else can enter |
 | `<service>.service` | systemd unit running `current/start` with one variable per port and the slot's supplementary `groups`, `Restart=on-failure`, hardened with `ProtectSystem=strict`; enabled, and starts on the first deploy |
 | sudoers entry | `systemctl restart <service>` for the runner |
-| public routes (optional) | one file per slot in `/etc/apache2/kolumbs.net.d/` on the web server, proxying a path on the TLS vhost to each routed port, as a websocket (`ws`) or plain HTTP (`http`): to localhost, or across the LAN when the slot runs on another host |
+| public routes (optional) | one file per slot in `/etc/apache2/kolumbs.net.d/` on the web server, proxying a path on the TLS vhost to each routed port, as a websocket (`ws`), plain HTTP (`http`) or both on one path (`http+ws`, Apache's `upgrade=websocket`): to localhost, or across the LAN when the slot runs on another host |
+| own host (optional, web server slots only) | a site `slot-<service>` for a host name of its own (e.g. a subdomain): plain http answers only Let's Encrypt and redirects to https; the playbook gets a certificate (`certbot certonly --webroot`, renewed by certbot's timer) and then serves https with HSTS, proxying everything to the port. The DNS record is the owner's: the playbook stops until the name resolves |
 | slot firewall (routes to another host only) | its own nftables table on the slot's host that drops traffic to the routed ports from anything but the web server and the host itself; any other firewall is left as it is |
 
 The TLS vhost itself — certificates and the routes that predate this — is still managed by hand. The playbook adds one `IncludeOptional /etc/apache2/kolumbs.net.d/*.conf` line to it, and every route it owns is a file in that directory. Apache's configuration is tested before every reload.
@@ -251,7 +253,8 @@ A slot has a `name`, optional `groups` (supplementary groups the service runs wi
 | `protocol` | `tcp` or `udp` — one port per purpose, so a number is never shared by both |
 | `exposure` | `internal` (LAN only, never forwarded) or `external` (public) |
 | `route` | optional, external TCP ports only: a public path on the TLS vhost |
-| `route_scheme` | `ws` (default) or `http` |
+| `route_scheme` | `ws` (default), `http`, or `http+ws` (one path that serves both) |
+| `vhost` | optional, external TCP ports of a web-server slot only, instead of `route`: a host name of its own, from the vault |
 
 A TCP service listens on localhost only, except a routed port on a host other than the web server: Apache reaches it across the LAN, so the service listens there and the slot firewall admits only the web server. A UDP service may listen on the LAN, since its port is never forwarded.
 
@@ -265,7 +268,8 @@ Before anything changes, the playbook checks every slot of every server: each va
 |---|---|---|---|
 | pi-server-1 | botforge | `PORT` · tcp · external, routed (`ws`); `WHATSAPP_PORT` · tcp · external, routed (`http`) | `vault_botforge_port`, `vault_botforge_route`, `vault_botforge_whatsapp_port`, `vault_botforge_whatsapp_route` |
 | pi-server-1 | telemetry | `PORT` · udp · internal; `TELEMETRY_API_PORT` · tcp · external, routed (`http`) | `vault_telemetry_port`, `vault_telemetry_api_port`, `vault_telemetry_api_route` |
-| gsm-node | voiceapi (groups `dialout`) | `VOICEAPI_PORT` · tcp · external, routed (`ws`) across the LAN | `vault_voiceapi_port`, `vault_voiceapi_route` |
+| pi-server-1 | authd | `AUTHD_PORT` · tcp · external, own host (`vhost`) | `vault_authd_port`, `vault_authd_vhost` |
+| gsm-node | voiceapi (groups `dialout`) | `VOICEAPI_PORT` · tcp · external, routed (`http+ws`) across the LAN | `vault_voiceapi_port`, `vault_voiceapi_route` |
 
 A slot's ports and routes, like the port ranges and the SSH port, are internal details of the machine, so they live only in the vault. Infra holds nothing else about a service: its configuration and secrets belong to its own repository.
 

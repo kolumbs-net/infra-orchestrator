@@ -43,6 +43,16 @@
     fail_msg: Routed ports need exactly one host in the web_server group.
     quiet: true
 
+- name: "Service slots: vhosts only on the web server"
+  ansible.builtin.assert:
+    that:
+      - groups['servers'] | difference(groups['web_server'] | default([]))
+        | map('extract', hostvars, 'service_slots') | flatten(levels=1)
+        | map(attribute='ports', default=[]) | flatten(levels=1)
+        | selectattr('vhost', 'defined') | list | length == 0
+    fail_msg: A vhost port must belong to a slot on the web server.
+    quiet: true
+
 - name: "Service slots: check each slot"
   ansible.builtin.assert:
     that:
@@ -76,12 +86,17 @@
       - item.1.route is not defined or item.1.route is match('^/')
       - item.1.route is not defined or all_slot_routes | select('equalto', item.1.route) | list | length == 1
       - item.1.route_scheme is not defined or item.1.route is defined
-      - item.1.route_scheme | default('ws') in ['ws', 'http']
+      - item.1.route_scheme | default('ws') in ['ws', 'http', 'http+ws']
+      - item.1.vhost is not defined or item.1.route is not defined
+      - item.1.vhost is not defined or (item.1.exposure == 'external' and item.1.protocol == 'tcp')
+      - item.1.vhost is not defined or item.1.vhost is match('^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$')
+      - item.1.vhost is not defined or all_slot_vhosts | select('equalto', item.1.vhost) | list | length == 1
     fail_msg: >-
       {{ item.0.name }} {{ item.1.env | default('(no env)') }}: needs an env like
       SOME_PORT, a port no other entry on any host uses, protocol tcp or udp, exposure
-      internal or external with the port in that range, and a route (a unique path
-      starting with /, route_scheme ws or http) only on an external tcp port.
+      internal or external with the port in that range, and either a route (a unique
+      path starting with /, route_scheme ws, http or http+ws) or a vhost (a unique host
+      name), only on an external tcp port.
     quiet: true
   loop: "{{ all_service_slots | subelements('ports', skip_missing=true) }}"
   loop_control:

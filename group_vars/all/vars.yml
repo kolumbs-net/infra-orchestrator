@@ -66,6 +66,18 @@ service_slots: []
 all_service_slots: "{{ groups['servers'] | map('extract', hostvars, 'service_slots') | flatten(levels=1) }}"
 all_slot_ports: "{{ all_service_slots | map(attribute='ports', default=[]) | flatten(levels=1) | map(attribute='port') | map('int') | list }}"
 all_slot_routes: "{{ all_service_slots | map(attribute='ports', default=[]) | flatten(levels=1) | selectattr('route', 'defined') | map(attribute='route') | list }}"
+all_slot_vhosts: "{{ all_service_slots | map(attribute='ports', default=[]) | flatten(levels=1) | selectattr('vhost', 'defined') | map(attribute='vhost') | list }}"
+
+# Ports of this host's slots served as a whole host of their own (tasks/service_vhosts.yml).
+vhost_ports: >-
+  {%- set out = [] -%}
+  {%- for s in service_slots -%}
+  {%- for p in s.ports | default([]) if p.vhost is defined -%}
+  {%- set _ = out.append({'slot': s.name, 'port': p}) -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {{ out }}
+acme_webroot: /var/www/acme
 
 # The address each host has on the LAN: the web server proxies routes to slots on
 # other hosts there, and those hosts let only the web server reach them.

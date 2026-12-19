@@ -1,0 +1,25 @@
+# Managed by infra-orchestrator: {{ vhost_name }}, a whole host proxied to the
+# {{ slot_name }} service slot.
+
+# Plain http only answers Let's Encrypt's challenge; everything else goes to https.
+<VirtualHost *:80>
+    ServerName {{ vhost_name }}
+    Alias /.well-known/acme-challenge/ {{ acme_webroot }}/.well-known/acme-challenge/
+    <Directory {{ acme_webroot }}/.well-known/acme-challenge/>
+        Require all granted
+    </Directory>
+    RedirectMatch 301 "^/(?!\.well-known/acme-challenge/)(.*)$" "https://{{ vhost_name }}/$1"
+</VirtualHost>
+{% if vhost_cert_ready %}
+
+<VirtualHost *:443>
+    ServerName {{ vhost_name }}
+    SSLEngine on
+    SSLCertificateFile /etc/letsencrypt/live/{{ vhost_name }}/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/{{ vhost_name }}/privkey.pem
+    SSLProtocol -all +TLSv1.2 +TLSv1.3
+    Header always set Strict-Transport-Security "max-age=31536000"
+    ProxyPass "/" "http://localhost:{{ vhost_port }}/"
+    ProxyPassReverse "/" "http://localhost:{{ vhost_port }}/"
+</VirtualHost>
+{% endif %}

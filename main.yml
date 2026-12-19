@@ -58,6 +58,8 @@
         - proxy
         - proxy_http
         - proxy_wstunnel
+        - ssl
+        - headers
       notify: Reload Apache
 
     - name: Ensure the directory for Ansible-managed routes exists
@@ -183,6 +185,9 @@
 
     - name: Routes
       ansible.builtin.import_tasks: tasks/service_routes.yml
+
+    - name: Vhosts
+      ansible.builtin.import_tasks: tasks/service_vhosts.yml
 
   handlers:
     - name: Apache handlers
