@@ -15,8 +15,11 @@ infra-orchestrator/
 ├── tasks/
 │   ├── toolchain.yml        # Build toolchain provided to pipelines
 │   ├── service_slots_check.yml  # Checks every slot before any is changed
-│   └── service_slot.yml     # Everything one service needs from the host
-├── templates/               # Toolchain manifest, service unit, env, sudoers, route
+│   ├── service_slot.yml     # Everything one service needs from the host
+│   ├── slot_firewall.yml    # Admits only the web server to ports routed across the LAN
+│   ├── service_routes.yml   # Every server's public routes, on the web server
+│   └── service_vhosts.yml   # Whole hosts (own name + certificate) proxied to a web-server slot
+├── templates/               # Toolchain manifest, service unit, sudoers, route, firewall
 ├── handlers/
 │   └── apache.yml           # Config test, then reload
 ├── group_vars/
@@ -24,7 +27,8 @@ infra-orchestrator/
 │       ├── vault.yml        # AES-256 encrypted secrets  ← MUST be encrypted
 │       └── vars.yml         # Silent bridge (safe to commit — no real data)
 └── host_vars/
-    └── pi-server-1.yml      # Resolves ansible_host from vault
+    ├── pi-server-1.yml      # Address, and the service slots it runs
+    └── gsm-node.yml         # LAN address, reached through pi-server-1; its service slots
 ```
 
 This repository uses a **zero-knowledge configuration**: even with full read access to the repo, an observer learns nothing about usernames, IPs, ports, or credentials without the vault password.
@@ -104,6 +108,12 @@ Its username comes from `vault_github_runner_user`. Workflow jobs execute as thi
 ssh -i ~/.ssh/id_ed25519 <username>@<device-ip>
 ```
 
+A device with no public SSH entry of its own (see `ssh_jump_host` under [Adding new devices](#adding-new-devices)) is reached through the jump host, for the bootstrap as well:
+
+```bash
+ssh -J <username>@<jump-host>:<port> <admin-user>@<device-lan-ip>
+```
+
 Should connect without a password prompt. Once confirmed, Ansible is ready to use.
 
 ---
@@ -114,6 +124,7 @@ Should connect without a password prompt. Once confirmed, Ansible is ready to us
 
 ```bash
 ansible-galaxy install -r requirements.yml
+ansible-galaxy collection install -r requirements.yml
 ```
 
 ### 2 — Populate and encrypt secrets
@@ -174,6 +185,8 @@ ansible-playbook main.yml --check --diff
 
 Infra owns the toolchain on every host. Pipelines build on the host that runs the service, using exactly what this repository installs, and never install toolchains of their own. One version of each serves every service on a host.
 
+A host provides the toolchains its `toolchains` lists (default `[python, uv, rust]`; gsm-node only `[rust]`), and its manifest names only those.
+
 | Toolchain | Source | Pinned in `vars.yml` |
 |---|---|---|
 | Python | the distribution's `python3.11` and `python3.11-venv` — what piwheels builds against | `python_version` |
@@ -201,7 +214,9 @@ To change a version, change it in `vars.yml` and run the playbook; the sections 
 
 ## Service slots
 
-A service slot is everything a service needs from the host so that its own pipeline can build and deploy it with no further infra changes. Every slot is one entry in `service_slots` (`group_vars/all/vars.yml`); `main.yml` checks them all, then runs `tasks/service_slot.yml` for each.
+A service slot is everything a service needs from the host so that its own pipeline can build and deploy it with no further infra changes. Every slot is one entry in its host's `service_slots` (`host_vars/<host>.yml`); `main.yml` checks the slots of all servers, runs `tasks/service_slot.yml` for each on its host, and writes every public route on the web server.
+
+Every server gets its own GitHub Actions runner, named and labelled after its inventory name, so a service's workflow picks its host with `runs-on: [self-hosted, <host>]`.
 
 The contract between infra and a service's pipeline:
 
@@ -217,9 +232,11 @@ What a slot provides:
 |---|---|
 | `<service>` account | runs the service; no login, no sudo |
 | `/opt/<service>` | owned by the runner, group-owned by the service, setgid `2750`: releases and anything the pipeline writes are readable by the service, and nobody else can enter |
-| `<service>.service` | systemd unit running `current/start` with one variable per port, `Restart=on-failure`, hardened with `ProtectSystem=strict`; enabled, and starts on the first deploy |
+| `<service>.service` | systemd unit running `current/start` with one variable per port and the slot's supplementary `groups`, `Restart=on-failure`, hardened with `ProtectSystem=strict`; enabled, and starts on the first deploy |
 | sudoers entry | `systemctl restart <service>` for the runner |
-| public routes (optional) | one file per slot in `/etc/apache2/kolumbs.net.d/`, proxying a path on the TLS vhost to each routed port, as a websocket (`ws`) or plain HTTP (`http`) |
+| public routes (optional) | one file per slot in `/etc/apache2/kolumbs.net.d/` on the web server, proxying a path on the TLS vhost to each routed port, as a websocket (`ws`), plain HTTP (`http`) or both on one path (`http+ws`, Apache's `upgrade=websocket`): to localhost, or across the LAN when the slot runs on another host |
+| own host (optional, web server slots only) | a site `slot-<service>` for a host name of its own (e.g. a subdomain): plain http answers only Let's Encrypt and redirects to https; the playbook gets a certificate (`certbot certonly --webroot`, renewed by certbot's timer) and then serves https with HSTS, proxying everything to the port. The DNS record is the owner's: the playbook stops until the name resolves |
+| slot firewall (routes to another host only) | its own nftables table on the slot's host that drops traffic to the routed ports from anything but the web server and the host itself; any other firewall is left as it is |
 
 The TLS vhost itself — certificates and the routes that predate this — is still managed by hand. The playbook adds one `IncludeOptional /etc/apache2/kolumbs.net.d/*.conf` line to it, and every route it owns is a file in that directory. Apache's configuration is tested before every reload.
 
@@ -227,7 +244,7 @@ Before it writes a unit, the playbook checks that each port the current unit doe
 
 ### Ports
 
-Each entry under a slot's `ports` is one port:
+A slot has a `name`, optional `groups` (supplementary groups the service runs with, e.g. `dialout` to open a serial modem; each must exist on the host) and its `ports`. Each entry under `ports` is one port:
 
 | Field | Meaning |
 |---|---|
@@ -236,25 +253,30 @@ Each entry under a slot's `ports` is one port:
 | `protocol` | `tcp` or `udp` — one port per purpose, so a number is never shared by both |
 | `exposure` | `internal` (LAN only, never forwarded) or `external` (public) |
 | `route` | optional, external TCP ports only: a public path on the TLS vhost |
-| `route_scheme` | `ws` (default) or `http` |
+| `route_scheme` | `ws` (default), `http`, or `http+ws` (one path that serves both) |
+| `vhost` | optional, external TCP ports of a web-server slot only, instead of `route`: a host name of its own, from the vault |
 
-A TCP service listens on localhost only; a UDP service may listen on the LAN, since its port is never forwarded.
+A TCP service listens on localhost only, except a routed port on a host other than the web server: Apache reaches it across the LAN, so the service listens there and the slot firewall admits only the web server. A UDP service may listen on the LAN, since its port is never forwarded.
 
-Before anything changes, the playbook checks every slot: each vault value it uses is defined (the message names the missing `vault_…` key), names and `env`s are valid, no two entries share a port or a route, a route sits only on an external TCP port, and each port lies in the range for its exposure (`vault_internal_port_range`, `vault_external_port_range`, each `[first, last]`). Messages name the slot and the variable, never the number.
+Each host's LAN address is in the vault (`vault_lan_addresses`, keyed by inventory name); the web server proxies to it and the slot firewall admits the web server's.
+
+Before anything changes, the playbook checks every slot of every server: each vault value it uses is defined (the message names the missing `vault_…` key), names and `env`s are valid, no two slots on any host share a name and no two entries share a port or a route, a route sits only on an external TCP port, and each port lies in the range for its exposure (`vault_internal_port_range`, `vault_external_port_range`, each `[first, last]`). Messages name the slot and the variable, never the number.
 
 ### Current slots
 
-| Service | Ports (`env` · protocol · exposure) | Vault entries |
-|---|---|---|
-| botforge | `PORT` · tcp · external, routed (`ws`); `WHATSAPP_PORT` · tcp · external, routed (`http`) | `vault_botforge_port`, `vault_botforge_route`, `vault_botforge_whatsapp_port`, `vault_botforge_whatsapp_route` |
-| telemetry | `PORT` · udp · internal; `TELEMETRY_API_PORT` · tcp · external, routed (`http`) | `vault_telemetry_port`, `vault_telemetry_api_port`, `vault_telemetry_api_route` |
+| Host | Service | Ports (`env` · protocol · exposure) | Vault entries |
+|---|---|---|---|
+| pi-server-1 | botforge | `PORT` · tcp · external, routed (`ws`); `WHATSAPP_PORT` · tcp · external, routed (`http`) | `vault_botforge_port`, `vault_botforge_route`, `vault_botforge_whatsapp_port`, `vault_botforge_whatsapp_route` |
+| pi-server-1 | telemetry | `PORT` · udp · internal; `TELEMETRY_API_PORT` · tcp · external, routed (`http`) | `vault_telemetry_port`, `vault_telemetry_api_port`, `vault_telemetry_api_route` |
+| pi-server-1 | authd | `AUTHD_PORT` · tcp · external, own host (`vhost`) | `vault_authd_port`, `vault_authd_vhost` |
+| gsm-node | voiceapi (groups `dialout`) | `VOICEAPI_PORT` · tcp · external, routed (`http+ws`) across the LAN | `vault_voiceapi_port`, `vault_voiceapi_route` |
 
 A slot's ports and routes, like the port ranges and the SSH port, are internal details of the machine, so they live only in the vault. Infra holds nothing else about a service: its configuration and secrets belong to its own repository.
 
 ### Adding a slot
 
 1. Add its ports and routes to the vault (`ansible-vault edit group_vars/all/vault.yml`), each port from the range for its exposure.
-2. Add one entry to `service_slots` in `group_vars/all/vars.yml`, with the service's `name` and its `ports`. No task code is needed.
+2. Add one entry to `service_slots` in `host_vars/<host>.yml`, with the service's `name`, its `ports` and any `groups`. No task code is needed.
 3. Run the playbook; then the service's pipeline can deploy it.
 
 A port is added to an existing slot the same way: one more entry under its `ports`.
@@ -285,7 +307,8 @@ For roles (e.g. GitHub Actions runner), check the role's documentation for a rem
 
 ## Adding new devices
 
-1. Add the host to `inventory.ini` under the appropriate group (or a new one).
-2. Add any new secrets to `group_vars/all/vault.yml` (with `vault_` prefix) and a corresponding bridge entry in `group_vars/all/vars.yml`.
-3. Create `host_vars/<hostname>.yml` for device-specific variables (e.g. `ansible_host`).
-4. Add a new play to `main.yml` targeting that host/group.
+1. Bootstrap the automation user on it (see [First-time server bootstrap](#first-time-server-bootstrap-manual)).
+2. Add the host to `inventory.ini` under the appropriate group (or a new one), with a neutral name: it becomes the runner's name and label.
+3. Add its LAN address to `vault_lan_addresses` in `group_vars/all/vault.yml`, and any other new secrets (with `vault_` prefix) with a corresponding bridge entry in `group_vars/all/vars.yml`.
+4. Create `host_vars/<hostname>.yml` for device-specific variables (`ansible_host`, its `service_slots`). A device on the LAN gets no public SSH entry of its own: set `ssh_jump_host` to a host that has one, and Ansible reaches it through that host (with the jump host's user, key and port) at its LAN address and `ansible_port`. Deploys need no inbound access at all — the runner connects out to GitHub.
+5. A host in `servers` gets the common packages, the toolchain, a runner and its slots from the existing plays; other device types need a new play in `main.yml`.

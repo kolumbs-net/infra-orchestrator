@@ -1,0 +1,94 @@
+---
+# Whole hosts (a name of their own, e.g. a subdomain) proxied to a slot on the
+# web server: a plain-http site that answers only Let's Encrypt and redirects to
+# https, a certificate for the name, then the https site. The DNS record is the
+# owner's; the playbook stops until it resolves.
+
+- name: "Vhosts: the challenge directory exists"
+  ansible.builtin.file:
+    path: "{{ acme_webroot }}/.well-known/acme-challenge"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: vhost_ports | length > 0
+
+- name: "Vhosts: certbot is installed"
+  ansible.builtin.command: certbot --version
+  changed_when: false
+  when: vhost_ports | length > 0
+
+- name: "Vhosts: each name resolves in DNS"
+  ansible.builtin.command: getent hosts {{ item.port.vhost }}
+  changed_when: false
+  register: vhost_dns
+  failed_when: vhost_dns.rc != 0
+  loop: "{{ vhost_ports }}"
+  loop_control:
+    label: "{{ item.slot }}"
+
+- name: "Vhosts: is there a certificate yet"
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ item.port.vhost }}/fullchain.pem"
+  register: vhost_certs
+  loop: "{{ vhost_ports }}"
+  loop_control:
+    label: "{{ item.slot }}"
+
+- name: "Vhosts: site for {{ item.0.slot }}"
+  ansible.builtin.template:
+    src: service.vhost.conf.j2
+    dest: "/etc/apache2/sites-available/slot-{{ item.0.slot }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ vhost_ports | zip(vhost_certs.results) | list }}"
+  loop_control:
+    label: "{{ item.0.slot }}"
+  vars:
+    slot_name: "{{ item.0.slot }}"
+    vhost_name: "{{ item.0.port.vhost }}"
+    vhost_port: "{{ item.0.port.port }}"
+    vhost_cert_ready: "{{ item.1.stat.exists }}"
+  notify: Reload Apache
+
+- name: "Vhosts: site enabled for {{ item.slot }}"
+  ansible.builtin.command: a2ensite slot-{{ item.slot }}
+  args:
+    creates: "/etc/apache2/sites-enabled/slot-{{ item.slot }}.conf"
+  loop: "{{ vhost_ports }}"
+  loop_control:
+    label: "{{ item.slot }}"
+  notify: Reload Apache
+
+# The challenge must be served before certbot asks for it.
+- name: "Vhosts: apply the plain-http sites"
+  ansible.builtin.meta: flush_handlers
+
+- name: "Vhosts: certificate for {{ item.0.slot }}"
+  ansible.builtin.command: >-
+    certbot certonly --webroot -w {{ acme_webroot }} -d {{ item.0.port.vhost }}
+    --non-interactive --keep-until-expiring
+  loop: "{{ vhost_ports | zip(vhost_certs.results) | list }}"
+  loop_control:
+    label: "{{ item.0.slot }}"
+  when: not item.1.stat.exists
+  register: vhost_new_certs
+
+- name: "Vhosts: https site for {{ item.0.slot }} now that its certificate exists"
+  ansible.builtin.template:
+    src: service.vhost.conf.j2
+    dest: "/etc/apache2/sites-available/slot-{{ item.0.slot }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ vhost_ports | zip(vhost_certs.results) | list }}"
+  loop_control:
+    label: "{{ item.0.slot }}"
+  when: not item.1.stat.exists
+  vars:
+    slot_name: "{{ item.0.slot }}"
+    vhost_name: "{{ item.0.port.vhost }}"
+    vhost_port: "{{ item.0.port.port }}"
+    vhost_cert_ready: true
+  notify: Reload Apache

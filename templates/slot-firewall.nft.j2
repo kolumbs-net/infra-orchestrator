@@ -1,0 +1,13 @@
+# Managed by infra-orchestrator: only the web server may reach the service slot
+# ports it routes to this host.
+table inet kolumbs_slots
+delete table inet kolumbs_slots
+
+table inet kolumbs_slots {
+    chain input {
+        type filter hook input priority filter; policy accept;
+        iif "lo" accept
+        tcp dport { {{ slot_lan_ports | join(', ') }} } ip saddr {{ slot_web_server_address }} accept
+        tcp dport { {{ slot_lan_ports | join(', ') }} } drop
+    }
+}

@@ -15,12 +15,18 @@
 #   - the runner may run exactly `systemctl restart <slot_name>`, nothing else
 #
 # Infra knows only what is infra's: the ports it allocates and the routes to them.
+# The routes themselves are written on the web server (tasks/service_routes.yml).
 #
 # Parameters (one service_slots entry, checked by tasks/service_slots_check.yml):
-#   slot_name   service and account name
-#   slot_ports  list of { env, port, protocol, exposure, route?, route_scheme? }:
-#               a TCP service listens on localhost only; a UDP service may
-#               listen on the LAN, since the router never forwards it
+#   slot_name    service and account name
+#   slot_ports   list of { env, port, protocol, exposure, route?, route_scheme? }:
+#                a TCP service listens on localhost only, unless it is routed
+#                from the web server to another host, where it listens on the
+#                LAN and tasks/slot_firewall.yml admits only the web server; a
+#                UDP service may listen on the LAN, since the router never
+#                forwards it
+#   slot_groups  supplementary groups the service runs with, e.g. dialout for
+#                serial devices
 
 - name: "{{ slot_name }}: service account"
   ansible.builtin.user:
@@ -31,6 +37,12 @@
     create_home: false
     password_lock: true
     state: present
+
+- name: "{{ slot_name }}: its supplementary groups exist"
+  ansible.builtin.getent:
+    database: group
+    key: "{{ item }}"
+  loop: "{{ slot_groups }}"
 
 # Setgid to the service's group: everything the runner writes here is readable
 # by the service, and other accounts cannot enter at all.
@@ -103,20 +115,3 @@
     group: root
     mode: "0440"
     validate: visudo -cf %s
-
-- name: "{{ slot_name }}: public routes"
-  ansible.builtin.template:
-    src: service.route.conf.j2
-    dest: "{{ apache_routes_dir }}/{{ slot_name }}.conf"
-    owner: root
-    group: root
-    mode: "0644"
-  when: slot_routes | length > 0
-  notify: Reload Apache
-
-- name: "{{ slot_name }}: no public routes"
-  ansible.builtin.file:
-    path: "{{ apache_routes_dir }}/{{ slot_name }}.conf"
-    state: absent
-  when: slot_routes | length == 0
-  notify: Reload Apache

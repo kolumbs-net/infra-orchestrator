@@ -6,6 +6,13 @@
 ansible_user: "{{ vault_ansible_user }}"
 ansible_ssh_private_key_file: "{{ vault_ansible_ssh_private_key_file }}"
 ansible_port: "{{ vault_ssh_port }}"
+# A host that sets ssh_jump_host is reached through that host (one public SSH
+# entry for the whole LAN): the hop uses the jump host's own user, key and port.
+ansible_ssh_common_args: >-
+  {%- if ssh_jump_host is defined -%}
+  {%- set j = hostvars[ssh_jump_host] -%}
+  -o ProxyCommand="ssh -W %h:%p -i {{ j.ansible_ssh_private_key_file }} -p {{ j.ansible_port }} {{ j.ansible_user }}@{{ j.ansible_host }}"
+  {%- endif -%}
 ansible_python_interpreter: /usr/bin/python3
 
 github_runner_registration_token: "{{ vault_github_runner_registration_token }}"
@@ -30,6 +37,8 @@ apache_tls_vhost: /etc/apache2/sites-enabled/kolumbs-ssl.conf
 apache_routes_dir: /etc/apache2/kolumbs.net.d
 
 # --- Build toolchain provided to deployment pipelines (see tasks/toolchain.yml) ---
+# Which ones a host provides; a host may list fewer in its host_vars.
+toolchains: [python, uv, rust]
 python_version: "3.11.2"   # the distribution's python3.11, matching piwheels
 uv_version: "0.13.0"
 rustup_version: "1.29.1"
@@ -48,17 +57,49 @@ uv_url: "https://github.com/astral-sh/uv/releases/download/{{ uv_version }}/uv-{
 rustup_url: "https://static.rust-lang.org/rustup/archive/{{ rustup_version }}/{{ toolchain_target }}/rustup-init"
 
 # --- Service slots (see tasks/service_slot.yml and the README) ---
+# Each host lists its own slots in host_vars/<host>.yml; a host without any has none.
 # Ports and routes are internal details of the machine, so they live in the vault,
 # as do the port ranges each exposure must fall in.
-service_slots:
-  - name: botforge
-    ports:
-      - { env: PORT, port: "{{ vault_botforge_port }}", protocol: tcp,
-          exposure: external, route: "{{ vault_botforge_route }}", route_scheme: ws }
-      - { env: WHATSAPP_PORT, port: "{{ vault_botforge_whatsapp_port }}", protocol: tcp,
-          exposure: external, route: "{{ vault_botforge_whatsapp_route }}", route_scheme: http }
-  - name: telemetry
-    ports:
-      - { env: PORT, port: "{{ vault_telemetry_port }}", protocol: udp, exposure: internal }
-      - { env: TELEMETRY_API_PORT, port: "{{ vault_telemetry_api_port }}", protocol: tcp,
-          exposure: external, route: "{{ vault_telemetry_api_route }}", route_scheme: http }
+service_slots: []
+
+# Every server's slots together: names, ports and routes are unique across hosts.
+all_service_slots: "{{ groups['servers'] | map('extract', hostvars, 'service_slots') | flatten(levels=1) }}"
+all_slot_ports: "{{ all_service_slots | map(attribute='ports', default=[]) | flatten(levels=1) | map(attribute='port') | map('int') | list }}"
+all_slot_routes: "{{ all_service_slots | map(attribute='ports', default=[]) | flatten(levels=1) | selectattr('route', 'defined') | map(attribute='route') | list }}"
+all_slot_vhosts: "{{ all_service_slots | map(attribute='ports', default=[]) | flatten(levels=1) | selectattr('vhost', 'defined') | map(attribute='vhost') | list }}"
+
+# Ports of this host's slots served as a whole host of their own (tasks/service_vhosts.yml).
+vhost_ports: >-
+  {%- set out = [] -%}
+  {%- for s in service_slots -%}
+  {%- for p in s.ports | default([]) if p.vhost is defined -%}
+  {%- set _ = out.append({'slot': s.name, 'port': p}) -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {{ out }}
+acme_webroot: /var/www/acme
+
+# The address each host has on the LAN: the web server proxies routes to slots on
+# other hosts there, and those hosts let only the web server reach them.
+lan_address: "{{ vault_lan_addresses[inventory_hostname] }}"
+
+# Slots with public routes, with the host each runs on (tasks/service_routes.yml).
+routed_slots: >-
+  {%- set out = [] -%}
+  {%- for h in groups['servers'] -%}
+  {%- for s in hostvars[h].service_slots if s.ports | default([]) | selectattr('route', 'defined') | list -%}
+  {%- set _ = out.append({'host': h, 'slot': s}) -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {{ out }}
+
+# Ports on this host that the web server routes to across the LAN, and the address
+# they admit (tasks/slot_firewall.yml).
+slot_lan_ports: >-
+  {{ [] if inventory_hostname in groups['web_server'] | default([]) else
+     service_slots | map(attribute='ports', default=[]) | flatten(levels=1)
+     | selectattr('route', 'defined') | map(attribute='port') | map('int') | list }}
+slot_web_server_address: "{{ hostvars[groups['web_server'][0]].lan_address }}"
+
+slot_firewall_rules: /etc/kolumbs/slot-firewall.nft
+slot_firewall_unit: kolumbs-slot-firewall

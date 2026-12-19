@@ -1,2 +1,19 @@
 ---
 ansible_host: kolumbs.net
+
+service_slots:
+  - name: botforge
+    ports:
+      - { env: PORT, port: "{{ vault_botforge_port }}", protocol: tcp,
+          exposure: external, route: "{{ vault_botforge_route }}", route_scheme: ws }
+      - { env: WHATSAPP_PORT, port: "{{ vault_botforge_whatsapp_port }}", protocol: tcp,
+          exposure: external, route: "{{ vault_botforge_whatsapp_route }}", route_scheme: http }
+  - name: telemetry
+    ports:
+      - { env: PORT, port: "{{ vault_telemetry_port }}", protocol: udp, exposure: internal }
+      - { env: TELEMETRY_API_PORT, port: "{{ vault_telemetry_api_port }}", protocol: tcp,
+          exposure: external, route: "{{ vault_telemetry_api_route }}", route_scheme: http }
+  - name: authd
+    ports:
+      - { env: AUTHD_PORT, port: "{{ vault_authd_port }}", protocol: tcp,
+          exposure: external, vhost: "{{ vault_authd_vhost }}" }
