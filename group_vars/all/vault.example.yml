@@ -1,0 +1,38 @@
+# Template for group_vars/all/vault.yml, which is not in the repository: it holds
+# the machine's details (addresses, ports, accounts) and stays on the operator's
+# machine, encrypted with ansible-vault. Copy, fill in, encrypt:
+#
+#   cp group_vars/all/vault.example.yml group_vars/all/vault.yml
+#   ansible-vault encrypt group_vars/all/vault.yml
+#
+# All values below are placeholders.
+
+# --- Access ---
+vault_ansible_user: automation-user
+vault_ansible_ssh_private_key_file: ~/.ssh/id_ed25519_ansible
+vault_ssh_port: 22
+vault_gsm_node_ssh_port: 22
+vault_lan_addresses:
+  pi-server-1: 192.0.2.10
+  gsm-node: 192.0.2.20
+
+# --- GitHub Actions runners ---
+vault_github_runner_user: runner
+vault_github_runner_registration_token: short-lived-token
+
+# --- Port ranges per exposure, [first, last] ---
+vault_internal_port_range: [1500, 1599]
+vault_external_port_range: [1600, 1699]
+
+# --- Service slots ---
+vault_botforge_port: 1601
+vault_botforge_route: /botforge/
+vault_botforge_whatsapp_port: 1602
+vault_botforge_whatsapp_route: /whatsapp/
+vault_telemetry_port: 1501
+vault_telemetry_api_port: 1603
+vault_telemetry_api_route: /api/telemetry/
+vault_voiceapi_port: 1604
+vault_voiceapi_route: /api/voiceapi/
+vault_authd_port: 1605
+vault_authd_vhost: auth.example.org

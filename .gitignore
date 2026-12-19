@@ -23,3 +23,6 @@ Thumbs.db
 *.swo
 .idea/
 .vscode/
+
+# The machine details stay on the operator's machine (see vault.example.yml).
+group_vars/all/vault.yml
