@@ -132,6 +132,20 @@
           service wrapper needs Node 24, which has no armv7 build. The newest that runs
           here is {{ github_runner_last_armhf_version }}.
 
+    # The role asks GitHub's API for a registration token with this personal
+    # access token; the short-lived token on GitHub's "New runner" page does not
+    # work here.
+    - name: Ensure the runner access token is in the vault
+      ansible.builtin.assert:
+        that:
+          - vault_github_runner_access_token is defined
+          - vault_github_runner_access_token | length > 0
+        fail_msg: >-
+          Add vault_github_runner_access_token: a personal access token (not the
+          registration token from the "New runner" page) that may manage the
+          organization's self-hosted runners, short-lived. See README, Security notes.
+      run_once: true
+
     - name: Ensure the GitHub Actions runner user exists
       ansible.builtin.user:
         name: "{{ github_runner_user }}"
@@ -142,7 +156,7 @@
   roles:
     - role: monolithprojects.github_actions_runner
       vars:
-        access_token: "{{ github_runner_registration_token }}"
+        access_token: "{{ github_runner_access_token }}"
         runner_version: "{{ github_runner_version }}"
         # Without this the runner updates itself to the newest release, past the pin.
         runner_extra_config_args: "--disableupdate"

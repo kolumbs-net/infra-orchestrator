@@ -179,7 +179,7 @@ ansible-playbook main.yml --check --diff
 * Ansible prompts for the vault password on each run — no plaintext password file is used or needed.
 * `group_vars/all/vars.yml` contains only non-sensitive values and `{{ vault_* }}` references — it is safe to commit as-is.
 * No secrets, IPs, usernames, or ports appear anywhere in the repository, encrypted or not.
-* **`vault_github_runner_registration_token`** is only needed when provisioning or reinstalling a runner — use a short-lived PAT (e.g. 1-day expiry, `repo` scope) and revoke it once provisioning is done.
+* **`vault_github_runner_access_token`** is a personal access token, not the registration token from GitHub's "New runner" page: the playbook uses it to ask GitHub for a registration token. Only needed when provisioning or reinstalling a runner — make it short-lived (e.g. 1 day; fine-grained, resource owner the organization, organization permission *Self-hosted runners: Read and write*; or classic with `admin:org`) and revoke it once provisioning is done.
 
 ---
 
