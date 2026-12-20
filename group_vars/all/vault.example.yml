@@ -18,7 +18,7 @@ vault_lan_addresses:
 
 # --- GitHub Actions runners ---
 vault_github_runner_user: runner
-vault_github_runner_registration_token: short-lived-token
+vault_github_runner_access_token: short-lived-personal-access-token
 
 # --- Port ranges per exposure, [first, last] ---
 vault_internal_port_range: [1500, 1599]
