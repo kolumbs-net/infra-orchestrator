@@ -255,7 +255,7 @@ A slot has a `name`, optional `groups` (supplementary groups the service runs wi
 | `protocol` | `tcp` or `udp` — one port per purpose, so a number is never shared by both |
 | `exposure` | `internal` (LAN only, never forwarded) or `external` (public) |
 | `route` | optional, external TCP ports only: a public path on the TLS vhost |
-| `route_scheme` | `ws` (default), `http`, or `http+ws` (one path that serves both) |
+| `route_scheme` | `ws` (default), `http`, or `http+ws` (one path that serves both); an `http` or `http+ws` route ends with `/` (e.g. `/api/name/`), otherwise the service would see `//path` |
 | `vhost` | optional, external TCP ports of a web-server slot only, instead of `route`: a host name of its own, from the vault |
 
 A TCP service listens on localhost only, except a routed port on a host other than the web server: Apache reaches it across the LAN, so the service listens there and the slot firewall admits only the web server. A UDP service may listen on the LAN, since its port is never forwarded.

@@ -87,6 +87,7 @@
       - item.1.route is not defined or all_slot_routes | select('equalto', item.1.route) | list | length == 1
       - item.1.route_scheme is not defined or item.1.route is defined
       - item.1.route_scheme | default('ws') in ['ws', 'http', 'http+ws']
+      - item.1.route_scheme | default('ws') == 'ws' or item.1.route is match('.*/$')
       - item.1.vhost is not defined or item.1.route is not defined
       - item.1.vhost is not defined or (item.1.exposure == 'external' and item.1.protocol == 'tcp')
       - item.1.vhost is not defined or item.1.vhost is match('^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$')
@@ -95,8 +96,9 @@
       {{ item.0.name }} {{ item.1.env | default('(no env)') }}: needs an env like
       SOME_PORT, a port no other entry on any host uses, protocol tcp or udp, exposure
       internal or external with the port in that range, and either a route (a unique
-      path starting with /, route_scheme ws, http or http+ws) or a vhost (a unique host
-      name), only on an external tcp port.
+      path starting with /, route_scheme ws, http or http+ws; an http or http+ws route
+      ends with /, or the service sees paths with a doubled slash) or a vhost (a unique
+      host name), only on an external tcp port.
     quiet: true
   loop: "{{ all_service_slots | subelements('ports', skip_missing=true) }}"
   loop_control:
