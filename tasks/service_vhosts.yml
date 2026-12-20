@@ -2,7 +2,9 @@
 # Whole hosts (a name of their own, e.g. a subdomain) proxied to a slot on the
 # web server: a plain-http site that answers only Let's Encrypt and redirects to
 # https, a certificate for the name, then the https site. The DNS record is the
-# owner's; the playbook stops until it resolves.
+# owner's; the playbook stops until it resolves. The site's file sorts first
+# (000-), because Apache serves a name from the first site that matches it and
+# a hand-made site may hold a wildcard alias for the whole domain.
 
 - name: "Vhosts: the challenge directory exists"
   ansible.builtin.file:
@@ -14,8 +16,9 @@
   when: vhost_ports | length > 0
 
 - name: "Vhosts: certbot is installed"
-  ansible.builtin.command: certbot --version
-  changed_when: false
+  ansible.builtin.apt:
+    name: certbot
+    state: present
   when: vhost_ports | length > 0
 
 - name: "Vhosts: each name resolves in DNS"
@@ -38,7 +41,7 @@
 - name: "Vhosts: site for {{ item.0.slot }}"
   ansible.builtin.template:
     src: service.vhost.conf.j2
-    dest: "/etc/apache2/sites-available/slot-{{ item.0.slot }}.conf"
+    dest: "/etc/apache2/sites-available/000-slot-{{ item.0.slot }}.conf"
     owner: root
     group: root
     mode: "0644"
@@ -53,9 +56,9 @@
   notify: Reload Apache
 
 - name: "Vhosts: site enabled for {{ item.slot }}"
-  ansible.builtin.command: a2ensite slot-{{ item.slot }}
+  ansible.builtin.command: a2ensite 000-slot-{{ item.slot }}
   args:
-    creates: "/etc/apache2/sites-enabled/slot-{{ item.slot }}.conf"
+    creates: "/etc/apache2/sites-enabled/000-slot-{{ item.slot }}.conf"
   loop: "{{ vhost_ports }}"
   loop_control:
     label: "{{ item.slot }}"
@@ -68,7 +71,7 @@
 - name: "Vhosts: certificate for {{ item.0.slot }}"
   ansible.builtin.command: >-
     certbot certonly --webroot -w {{ acme_webroot }} -d {{ item.0.port.vhost }}
-    --non-interactive --keep-until-expiring
+    --non-interactive --keep-until-expiring --agree-tos --register-unsafely-without-email
   loop: "{{ vhost_ports | zip(vhost_certs.results) | list }}"
   loop_control:
     label: "{{ item.0.slot }}"
@@ -78,7 +81,7 @@
 - name: "Vhosts: https site for {{ item.0.slot }} now that its certificate exists"
   ansible.builtin.template:
     src: service.vhost.conf.j2
-    dest: "/etc/apache2/sites-available/slot-{{ item.0.slot }}.conf"
+    dest: "/etc/apache2/sites-available/000-slot-{{ item.0.slot }}.conf"
     owner: root
     group: root
     mode: "0644"
