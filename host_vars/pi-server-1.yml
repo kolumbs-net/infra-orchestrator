@@ -5,7 +5,7 @@ service_slots:
   - name: botforge
     ports:
       - { env: PORT, port: "{{ vault_botforge_port }}", protocol: tcp,
-          exposure: external, route: "{{ vault_botforge_route }}", route_scheme: ws }
+          exposure: external, route: "{{ vault_botforge_route }}", route_scheme: http }
       - { env: WHATSAPP_PORT, port: "{{ vault_botforge_whatsapp_port }}", protocol: tcp,
           exposure: external, route: "{{ vault_botforge_whatsapp_route }}", route_scheme: http }
   - name: telemetry

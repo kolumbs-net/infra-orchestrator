@@ -268,7 +268,7 @@ Before anything changes, the playbook checks every slot of every server: each va
 
 | Host | Service | Ports (`env` · protocol · exposure) | Vault entries |
 |---|---|---|---|
-| pi-server-1 | botforge | `PORT` · tcp · external, routed (`ws`); `WHATSAPP_PORT` · tcp · external, routed (`http`) | `vault_botforge_port`, `vault_botforge_route`, `vault_botforge_whatsapp_port`, `vault_botforge_whatsapp_route` |
+| pi-server-1 | botforge | `PORT` · tcp · external, routed (`http`); `WHATSAPP_PORT` · tcp · external, routed (`http`) | `vault_botforge_port`, `vault_botforge_route`, `vault_botforge_whatsapp_port`, `vault_botforge_whatsapp_route` |
 | pi-server-1 | telemetry | `PORT` · udp · internal; `TELEMETRY_API_PORT` · tcp · external, routed (`http`) | `vault_telemetry_port`, `vault_telemetry_api_port`, `vault_telemetry_api_route` |
 | pi-server-1 | authd | `AUTHD_PORT` · tcp · external, own host (`vhost`) | `vault_authd_port`, `vault_authd_vhost` |
 | gsm-node | voiceapi (groups `dialout`) | `VOICEAPI_PORT` · tcp · external, routed (`http+ws`) across the LAN | `vault_voiceapi_port`, `vault_voiceapi_route` |

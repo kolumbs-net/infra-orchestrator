@@ -26,7 +26,7 @@ vault_external_port_range: [1600, 1699]
 
 # --- Service slots ---
 vault_botforge_port: 1601
-vault_botforge_route: /botforge/
+vault_botforge_route: /api/botforge/
 vault_botforge_whatsapp_port: 1602
 vault_botforge_whatsapp_route: /whatsapp/
 vault_telemetry_port: 1501
