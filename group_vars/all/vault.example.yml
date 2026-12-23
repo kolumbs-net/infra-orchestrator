@@ -29,6 +29,8 @@ vault_botforge_port: 1601
 vault_botforge_route: /api/botforge/
 vault_botforge_whatsapp_port: 1602
 vault_botforge_whatsapp_route: /whatsapp/
+vault_botforge_web_port: 1606
+vault_botforge_web_vhost: botforge.example.org
 vault_telemetry_port: 1501
 vault_telemetry_api_port: 1603
 vault_telemetry_api_route: /api/telemetry/

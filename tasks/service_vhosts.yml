@@ -78,6 +78,20 @@
   when: not item.1.stat.exists
   register: vhost_new_certs
 
+# Apache reads a certificate only when it (re)loads. certbot runs this after
+# every renewal, for all certificates on the host.
+- name: "Vhosts: Apache reloads after a certificate renewal"
+  ansible.builtin.copy:
+    dest: /etc/letsencrypt/renewal-hooks/deploy/reload-apache
+    content: |
+      #!/bin/sh
+      # Managed by infra-orchestrator.
+      apache2ctl configtest && systemctl reload {{ apache_service_name }}
+    owner: root
+    group: root
+    mode: "0755"
+  when: vhost_ports | length > 0
+
 - name: "Vhosts: https site for {{ item.0.slot }} now that its certificate exists"
   ansible.builtin.template:
     src: service.vhost.conf.j2
