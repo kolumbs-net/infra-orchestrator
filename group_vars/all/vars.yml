@@ -68,12 +68,15 @@ all_slot_ports: "{{ all_service_slots | map(attribute='ports', default=[]) | fla
 all_slot_routes: "{{ all_service_slots | map(attribute='ports', default=[]) | flatten(levels=1) | selectattr('route', 'defined') | map(attribute='route') | list }}"
 all_slot_vhosts: "{{ all_service_slots | map(attribute='ports', default=[]) | flatten(levels=1) | selectattr('vhost', 'defined') | map(attribute='vhost') | list }}"
 
-# Ports of this host's slots served as a whole host of their own (tasks/service_vhosts.yml).
+# Ports served as a whole host of their own, with the host each slot runs on
+# (tasks/service_vhosts.yml).
 vhost_ports: >-
   {%- set out = [] -%}
-  {%- for s in service_slots -%}
+  {%- for h in groups['servers'] -%}
+  {%- for s in hostvars[h].service_slots -%}
   {%- for p in s.ports | default([]) if p.vhost is defined -%}
-  {%- set _ = out.append({'slot': s.name, 'port': p}) -%}
+  {%- set _ = out.append({'host': h, 'slot': s.name, 'port': p}) -%}
+  {%- endfor -%}
   {%- endfor -%}
   {%- endfor -%}
   {{ out }}
@@ -96,9 +99,13 @@ routed_slots: >-
 # Ports on this host that the web server routes to across the LAN, and the address
 # they admit (tasks/slot_firewall.yml).
 slot_lan_ports: >-
-  {{ [] if inventory_hostname in groups['web_server'] | default([]) else
-     service_slots | map(attribute='ports', default=[]) | flatten(levels=1)
-     | selectattr('route', 'defined') | map(attribute='port') | map('int') | list }}
+  {%- set out = [] -%}
+  {%- for s in service_slots if inventory_hostname not in groups['web_server'] | default([]) -%}
+  {%- for p in s.ports | default([]) if p.route is defined or p.vhost is defined -%}
+  {%- set _ = out.append(p.port | int) -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {{ out }}
 slot_web_server_address: "{{ hostvars[groups['web_server'][0]].lan_address }}"
 
 slot_firewall_rules: /etc/kolumbs/slot-firewall.nft

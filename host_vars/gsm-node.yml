@@ -11,4 +11,4 @@ service_slots:
     groups: [dialout]
     ports:
       - { env: VOICEAPI_PORT, port: "{{ vault_voiceapi_port }}", protocol: tcp,
-          exposure: external, route: "{{ vault_voiceapi_route }}", route_scheme: http+ws }
+          exposure: external, vhost: "{{ vault_voiceapi_vhost }}" }

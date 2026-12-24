@@ -1,10 +1,22 @@
 ---
-# Whole hosts (a name of their own, e.g. a subdomain) proxied to a slot on the
-# web server: a plain-http site that answers only Let's Encrypt and redirects to
-# https, a certificate for the name, then the https site. The DNS record is the
-# owner's; the playbook stops until it resolves. The site's file sorts first
-# (000-), because Apache serves a name from the first site that matches it and
-# a hand-made site may hold a wildcard alias for the whole domain.
+# Whole hosts (a name of their own, e.g. a subdomain) proxied to a slot, on
+# localhost or across the LAN on another host: a plain-http site that answers only
+# Let's Encrypt and redirects to https, a certificate for the name, then the https
+# site. The DNS record is the owner's; the playbook stops until it resolves. The
+# site's file sorts first (000-), because Apache serves a name from the first site
+# that matches it and a hand-made site may hold a wildcard alias for the whole
+# domain.
+
+# As for routes: an undefined address would end up in the site as unrendered text.
+- name: "Vhosts: the LAN address of every other host with vhost ports is in the vault"
+  ansible.builtin.assert:
+    that:
+      - hostvars[item].lan_address is match('^[A-Za-z0-9.:-]+$')
+    fail_msg: >-
+      {{ item }} has vhost ports but no LAN address; add it to vault_lan_addresses
+      with: ansible-vault edit group_vars/all/vault.yml
+    quiet: true
+  loop: "{{ vhost_ports | map(attribute='host') | unique | reject('equalto', inventory_hostname) }}"
 
 - name: "Vhosts: the challenge directory exists"
   ansible.builtin.file:
@@ -52,6 +64,7 @@
     slot_name: "{{ item.0.slot }}"
     vhost_name: "{{ item.0.port.vhost }}"
     vhost_port: "{{ item.0.port.port }}"
+    vhost_upstream: "{{ 'localhost' if item.0.host == inventory_hostname else hostvars[item.0.host].lan_address }}"
     vhost_cert_ready: "{{ item.1.stat.exists }}"
   notify: Reload Apache
 
@@ -78,6 +91,20 @@
   when: not item.1.stat.exists
   register: vhost_new_certs
 
+# Apache reads a certificate only when it (re)loads. certbot runs this after
+# every renewal, for all certificates on the host.
+- name: "Vhosts: Apache reloads after a certificate renewal"
+  ansible.builtin.copy:
+    dest: /etc/letsencrypt/renewal-hooks/deploy/reload-apache
+    content: |
+      #!/bin/sh
+      # Managed by infra-orchestrator.
+      apache2ctl configtest && systemctl reload {{ apache_service_name }}
+    owner: root
+    group: root
+    mode: "0755"
+  when: vhost_ports | length > 0
+
 - name: "Vhosts: https site for {{ item.0.slot }} now that its certificate exists"
   ansible.builtin.template:
     src: service.vhost.conf.j2
@@ -93,5 +120,6 @@
     slot_name: "{{ item.0.slot }}"
     vhost_name: "{{ item.0.port.vhost }}"
     vhost_port: "{{ item.0.port.port }}"
+    vhost_upstream: "{{ 'localhost' if item.0.host == inventory_hostname else hostvars[item.0.host].lan_address }}"
     vhost_cert_ready: true
   notify: Reload Apache

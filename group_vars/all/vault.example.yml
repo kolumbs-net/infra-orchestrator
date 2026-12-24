@@ -26,13 +26,11 @@ vault_external_port_range: [1600, 1699]
 
 # --- Service slots ---
 vault_botforge_port: 1601
-vault_botforge_route: /api/botforge/
-vault_botforge_whatsapp_port: 1602
-vault_botforge_whatsapp_route: /whatsapp/
+vault_botforge_vhost: botforge.example.org
 vault_telemetry_port: 1501
 vault_telemetry_api_port: 1603
 vault_telemetry_api_route: /api/telemetry/
 vault_voiceapi_port: 1604
-vault_voiceapi_route: /api/voiceapi/
+vault_voiceapi_vhost: voiceapi.example.org
 vault_authd_port: 1605
 vault_authd_vhost: auth.example.org

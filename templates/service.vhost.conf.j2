@@ -19,7 +19,7 @@
     SSLCertificateKeyFile /etc/letsencrypt/live/{{ vhost_name }}/privkey.pem
     SSLProtocol -all +TLSv1.2 +TLSv1.3
     Header always set Strict-Transport-Security "max-age=31536000"
-    ProxyPass "/" "http://localhost:{{ vhost_port }}/"
-    ProxyPassReverse "/" "http://localhost:{{ vhost_port }}/"
+    ProxyPass "/" "http://{{ vhost_upstream }}:{{ vhost_port }}/" upgrade=websocket
+    ProxyPassReverse "/" "http://{{ vhost_upstream }}:{{ vhost_port }}/"
 </VirtualHost>
 {% endif %}
