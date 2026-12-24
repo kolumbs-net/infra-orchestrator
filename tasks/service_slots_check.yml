@@ -36,21 +36,11 @@
       [first, last], with: ansible-vault edit group_vars/all/vault.yml
     quiet: true
 
-- name: "Service slots: routes have exactly one web server to live on"
+- name: "Service slots: routes and vhosts have exactly one web server to live on"
   ansible.builtin.assert:
     that:
-      - all_slot_routes | length == 0 or groups['web_server'] | default([]) | length == 1
-    fail_msg: Routed ports need exactly one host in the web_server group.
-    quiet: true
-
-- name: "Service slots: vhosts only on the web server"
-  ansible.builtin.assert:
-    that:
-      - groups['servers'] | difference(groups['web_server'] | default([]))
-        | map('extract', hostvars, 'service_slots') | flatten(levels=1)
-        | map(attribute='ports', default=[]) | flatten(levels=1)
-        | selectattr('vhost', 'defined') | list | length == 0
-    fail_msg: A vhost port must belong to a slot on the web server.
+      - (all_slot_routes + all_slot_vhosts) | length == 0 or groups['web_server'] | default([]) | length == 1
+    fail_msg: Ports with a route or a vhost need exactly one host in the web_server group.
     quiet: true
 
 - name: "Service slots: check each slot"

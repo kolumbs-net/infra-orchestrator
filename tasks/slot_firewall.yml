@@ -1,5 +1,5 @@
 ---
-# A port routed from the web server to a slot on another host listens on the LAN;
+# A port the web server proxies to on another host listens on the LAN;
 # this admits only the web server (and the host itself) to it. It is its own
 # nftables table with an accepting policy, so it only ever drops traffic to those
 # ports and leaves any other firewall on the host as it is.

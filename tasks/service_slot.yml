@@ -15,13 +15,15 @@
 #   - the runner may run exactly `systemctl restart <slot_name>`, nothing else
 #
 # Infra knows only what is infra's: the ports it allocates and the routes to them.
-# The routes themselves are written on the web server (tasks/service_routes.yml).
+# The routes themselves are written on the web server (tasks/service_routes.yml,
+# tasks/service_vhosts.yml).
 #
 # Parameters (one service_slots entry, checked by tasks/service_slots_check.yml):
 #   slot_name    service and account name
-#   slot_ports   list of { env, port, protocol, exposure, route?, route_scheme? }:
-#                a TCP service listens on localhost only, unless it is routed
-#                from the web server to another host, where it listens on the
+#   slot_ports   list of { env, port, protocol, exposure, route?, route_scheme?,
+#                vhost? }:
+#                a TCP service listens on localhost only, unless the web
+#                server proxies to it on another host, where it listens on the
 #                LAN and tasks/slot_firewall.yml admits only the web server; a
 #                UDP service may listen on the LAN, since the router never
 #                forwards it
