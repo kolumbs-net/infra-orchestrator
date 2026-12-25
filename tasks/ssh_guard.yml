@@ -1,0 +1,114 @@
+---
+# Limits who may open SSH connections to a host whose SSH port is reachable from
+# the internet (`ssh_guard: true` in its host_vars). Its own nftables table with an
+# accepting policy: it only ever drops new connections to the SSH port and leaves
+# any other firewall on the host as it is.
+#
+#   - the host's own LAN and vault_ssh_allowlist: always in
+#   - an address with too many attempts per minute: banned for months
+#   - all other addresses together: a weekly budget; past it they are refused, not banned
+#
+# New rules are proven before they are kept: see ssh_guard_apply.yml.
+
+- name: "SSH guard: the allowlist is in the vault"
+  ansible.builtin.assert:
+    that:
+      - vault_ssh_allowlist is defined
+      - vault_ssh_allowlist is sequence and vault_ssh_allowlist is not string
+      - vault_ssh_allowlist | length > 0
+      - vault_ssh_allowlist | reject('match', '^[0-9.]+(/[0-9]+)?$') | length == 0
+    fail_msg: >-
+      Add vault_ssh_allowlist, a list of IPv4 addresses and ranges, with:
+      ansible-vault edit group_vars/all/vault.yml
+    quiet: true
+
+# "client-address client-port server-address server-port" of this very connection.
+# Unprivileged, because sudo drops the variable.
+- name: "SSH guard: where this connection comes from"
+  ansible.builtin.command: printenv SSH_CONNECTION
+  become: false
+  register: ssh_guard_connection
+  changed_when: false
+  check_mode: false
+
+- name: "SSH guard: this connection comes from an allowed address"
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import ipaddress, sys
+        client = ipaddress.ip_address(sys.argv[1])
+        sys.exit(not any(client in ipaddress.ip_network(n) for n in sys.argv[2].split()))
+      - "{{ ssh_guard_connection.stdout.split()[0] }}"
+      - "{{ ([ssh_guard_lan] + vault_ssh_allowlist) | join(' ') }}"
+  register: ssh_guard_client_allowed
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: "SSH guard: refuse rules that would lock this operator out"
+  ansible.builtin.assert:
+    that: ssh_guard_client_allowed.rc == 0
+    fail_msg: >-
+      You are connected from {{ ssh_guard_connection.stdout.split()[0] }}, which is neither on
+      the host's LAN nor in vault_ssh_allowlist (or an entry there is not a valid range).
+      Nothing was changed.
+    quiet: true
+
+- name: "SSH guard: nftables is installed"
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+
+- name: "SSH guard: directory for the rules"
+  ansible.builtin.file:
+    path: "{{ ssh_guard_rules | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "SSH guard: new rules, not in force yet"
+  ansible.builtin.template:
+    src: ssh-guard.nft.j2
+    dest: "{{ ssh_guard_rules }}.next"
+    owner: root
+    group: root
+    mode: "0600"
+    validate: nft -c -f %s
+  changed_when: false
+
+- name: "SSH guard: compare with the rules in force"
+  ansible.builtin.shell: >-
+    cmp -s {{ ssh_guard_rules }}.next {{ ssh_guard_rules }}
+    && nft list table inet kolumbs_ssh > /dev/null
+  register: ssh_guard_in_force
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+# The guard this one replaces was written by hand as `table inet filter`. It goes
+# in the same step, because a drop there would still count.
+- name: "SSH guard: look for the hand-made one"
+  ansible.builtin.command: nft list table inet filter
+  register: ssh_guard_old_table
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: "SSH guard: apply, prove and keep"
+  ansible.builtin.include_tasks: ssh_guard_apply.yml
+  when: not ansible_check_mode and (ssh_guard_in_force.rc != 0 or ssh_guard_replaces_old)
+  vars:
+    ssh_guard_replaces_old: >-
+      {{ ssh_guard_old_table.rc == 0
+         and 'set watchlist' in ssh_guard_old_table.stdout
+         and 'set denylist' in ssh_guard_old_table.stdout }}
+
+- name: "SSH guard: loaded at boot"
+  ansible.builtin.systemd_service:
+    name: "{{ ssh_guard_unit }}"
+    enabled: true
+    state: started
+  when: not ansible_check_mode

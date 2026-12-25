@@ -16,6 +16,13 @@ vault_lan_addresses:
   pi-server-1: 192.0.2.10
   gsm-node: 192.0.2.20
 
+# Who may always open SSH connections, besides the LAN (README, SSH guard). Left
+# commented out on purpose: Ansible reads this file too, so a placeholder here
+# would stand in for a list missing from vault.yml.
+# vault_ssh_allowlist:
+#   - 198.51.100.7
+#   - 203.0.113.0/24
+
 # --- GitHub Actions runners ---
 vault_github_runner_user: runner
 vault_github_runner_access_token: short-lived-personal-access-token
