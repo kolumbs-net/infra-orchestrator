@@ -26,6 +26,18 @@
         exclusive: false
         state: present
 
+- name: Guard SSH on hosts reachable from the internet
+  hosts: servers
+  become: true
+  tags: ssh_guard
+  tasks:
+    - name: SSH guard
+      ansible.builtin.include_tasks:
+        file: tasks/ssh_guard.yml
+        apply:
+          tags: ssh_guard
+      when: ssh_guard | default(false)
+
 - name: Provision web servers
   hosts: web_server
   become: true

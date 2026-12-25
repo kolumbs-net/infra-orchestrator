@@ -1,6 +1,9 @@
 ---
 ansible_host: kolumbs.net
 
+# Its SSH port is reachable from the internet (tasks/ssh_guard.yml).
+ssh_guard: true
+
 # Served on the bare domain (tasks/static_site.yml).
 static_site: homepage
 

@@ -1,0 +1,38 @@
+# Managed by infra-orchestrator: who may open SSH connections to this host.
+# Loading it again replaces the rules but keeps the bans.
+table inet kolumbs_ssh {
+    set attempts {
+        type ipv4_addr
+        size 65535
+        flags dynamic,timeout
+        timeout 5m
+    }
+
+    set denylist {
+        type ipv4_addr
+        size 65535
+        flags dynamic,timeout
+        timeout {{ ssh_guard_ban }}
+    }
+
+    chain input {
+        type filter hook input priority filter; policy accept;
+    }
+}
+
+flush chain inet kolumbs_ssh input
+
+table inet kolumbs_ssh {
+    chain input {
+        tcp dport != {{ ssh_guard_port }} accept
+        ct state != new accept
+        iif "lo" accept
+        ip saddr { {{ ([ssh_guard_lan] + vault_ssh_allowlist) | join(', ') }} } accept
+        ip6 saddr fe80::/10 accept
+        ip saddr @denylist drop
+        add @attempts { ip saddr limit rate over {{ ssh_guard_attempts_per_minute }}/minute burst {{ ssh_guard_attempts_per_minute }} packets } add @denylist { ip saddr } drop
+        # Refused at once rather than dropped: a dropped client repeats itself,
+        # which would count as more attempts and end in a ban.
+        limit rate over {{ ssh_guard_strangers_per_week }}/week meta l4proto tcp reject with tcp reset
+    }
+}

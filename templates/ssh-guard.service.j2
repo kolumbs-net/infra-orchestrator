@@ -1,0 +1,19 @@
+# Managed by infra-orchestrator: loads the SSH guard before the network comes up.
+# After nftables.service, and restarted with it, because that one starts by
+# flushing every rule on the host.
+[Unit]
+Description=SSH guard
+DefaultDependencies=no
+After=nftables.service
+PartOf=nftables.service
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f {{ ssh_guard_rules }}
+ExecStop=-/usr/sbin/nft delete table inet kolumbs_ssh
+
+[Install]
+WantedBy=sysinit.target

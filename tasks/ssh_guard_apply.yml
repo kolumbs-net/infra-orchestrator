@@ -1,0 +1,91 @@
+---
+# Puts new SSH guard rules in force and keeps them only once a new connection has
+# got through them. A timer on the host restores the previous rules if that does
+# not happen, whatever became of this playbook run. Nothing that is read at boot
+# changes before the proof, so a reboot restores the previous rules as well.
+
+- name: "SSH guard: save the rules now in force"
+  ansible.builtin.shell: |
+    set -e
+    umask 077
+    {
+      echo 'table inet kolumbs_ssh'
+      echo 'delete table inet kolumbs_ssh'
+      nft list table inet kolumbs_ssh 2> /dev/null || true
+    {% if ssh_guard_replaces_old %}
+      echo 'table inet filter'
+      echo 'delete table inet filter'
+      nft list table inet filter
+    {% endif %}
+    } > {{ ssh_guard_undo }}
+    nft -c -f {{ ssh_guard_undo }}
+  changed_when: false
+
+- name: "SSH guard: undo in {{ ssh_guard_undo_seconds }} seconds unless stopped"
+  ansible.builtin.shell: |
+    systemctl stop ssh-guard-undo.timer 2> /dev/null
+    systemctl reset-failed ssh-guard-undo.service 2> /dev/null
+    systemd-run --collect --unit=ssh-guard-undo --on-active={{ ssh_guard_undo_seconds }} \
+      --timer-property=AccuracySec=1s /usr/sbin/nft -f {{ ssh_guard_undo }}
+  changed_when: false
+
+- name: "SSH guard: put the new rules in force"
+  ansible.builtin.shell: |
+    {
+    {% if ssh_guard_replaces_old %}
+      echo 'delete table inet filter'
+    {% endif %}
+      cat {{ ssh_guard_rules }}.next
+    } | nft -f -
+  changed_when: true
+
+- name: "SSH guard: close this connection"
+  ansible.builtin.meta: reset_connection
+
+- name: "SSH guard: a new connection gets through"
+  ansible.builtin.wait_for_connection:
+    timeout: "{{ ssh_guard_undo_seconds // 2 }}"
+
+- name: "SSH guard: proven, stop the undo"
+  ansible.builtin.command: systemctl stop ssh-guard-undo.timer
+  changed_when: false
+
+- name: "SSH guard: the rules are still in force"
+  ansible.builtin.command: nft list table inet kolumbs_ssh
+  changed_when: false
+
+- name: "SSH guard: keep the rules"
+  ansible.builtin.copy:
+    src: "{{ ssh_guard_rules }}.next"
+    dest: "{{ ssh_guard_rules }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: "SSH guard: unit that loads them at boot"
+  ansible.builtin.template:
+    src: ssh-guard.service.j2
+    dest: "/etc/systemd/system/{{ ssh_guard_unit }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  register: ssh_guard_unit_file
+
+- name: "SSH guard: systemd knows the unit"
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: ssh_guard_unit_file.changed
+
+- name: "SSH guard: the hand-made one is not loaded at boot any more"
+  ansible.builtin.copy:
+    dest: /etc/nftables.conf
+    content: |
+      #!/usr/sbin/nft -f
+
+      flush ruleset
+    owner: root
+    group: root
+    mode: "0755"
+    backup: true
+  when: ssh_guard_replaces_old

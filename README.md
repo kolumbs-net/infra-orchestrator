@@ -16,6 +16,8 @@ infra-orchestrator/
 │   ├── toolchain.yml        # Build toolchain provided to pipelines
 │   ├── service_slots_check.yml  # Checks every slot before any is changed
 │   ├── service_slot.yml     # Everything one service needs from the host
+│   ├── ssh_guard.yml        # Limits who may open SSH connections, on hosts reachable from outside
+│   ├── ssh_guard_apply.yml  # Proves new SSH guard rules before keeping them
 │   ├── slot_firewall.yml    # Admits only the web server to ports routed across the LAN
 │   ├── service_routes.yml   # Every server's public routes, on the web server
 │   ├── static_site.yml      # The files-only site on the bare domain
@@ -283,6 +285,36 @@ A slot's ports and routes, like the port ranges and the SSH port, are internal d
 3. Run the playbook; then the service's pipeline can deploy it.
 
 A port is added to an existing slot the same way: one more entry under its `ports`.
+
+---
+
+## SSH guard
+
+A host whose SSH port is reachable from the internet sets `ssh_guard: true` in its `host_vars`. It gets its own nftables table, `inet kolumbs_ssh`, which only ever drops new connections to the SSH port:
+
+| Who | What happens |
+|---|---|
+| the host's LAN and `vault_ssh_allowlist` | always let in, even an address that was banned before |
+| an address with more than `ssh_guard_attempts_per_minute` attempts | banned for `ssh_guard_ban` |
+| all other addresses together | share `ssh_guard_strangers_per_week`, a few at once and then one every few hours; past it they are refused, not banned |
+
+To change who is let in, edit the list and run only this part:
+
+```bash
+ansible-vault edit group_vars/all/vault.yml
+ansible-playbook main.yml --limit <host> --tags ssh_guard
+```
+
+**It is hard to lock yourself out.** The playbook refuses rules that do not let in the address you are connected from. It then puts the rules in force, opens a new connection, and only keeps them if that works; otherwise the host restores the previous rules by itself after `ssh_guard_undo_seconds`. Nothing read at boot changes before that, so a reboot restores them too.
+
+Bans survive a change of rules but not a reboot. To list them, or to lift one, on the host:
+
+```bash
+sudo nft list set inet kolumbs_ssh denylist
+sudo nft delete element inet kolumbs_ssh denylist { <address> }
+```
+
+The first run replaces a hand-made guard in `table inet filter` (recognised by its sets `watchlist` and `denylist`) and empties `/etc/nftables.conf`, keeping a dated copy beside it. Its bans are not carried over.
 
 ---
 

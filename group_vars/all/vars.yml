@@ -111,3 +111,17 @@ slot_web_server_address: "{{ hostvars[groups['web_server'][0]].lan_address }}"
 
 slot_firewall_rules: /etc/kolumbs/slot-firewall.nft
 slot_firewall_unit: kolumbs-slot-firewall
+
+# --- SSH guard (tasks/ssh_guard.yml), on hosts with ssh_guard: true ---
+# Who is always let in is vault_ssh_allowlist, plus the host's own LAN.
+ssh_guard_ban: 230d
+ssh_guard_attempts_per_minute: 4
+ssh_guard_strangers_per_week: 50
+ssh_guard_undo_seconds: 120
+ssh_guard_lan: "{{ ansible_facts.default_ipv4.network }}/{{ ansible_facts.default_ipv4.prefix }}"
+# The port sshd itself listens on, which behind a port forward is not the one
+# Ansible connects to.
+ssh_guard_port: "{{ ssh_guard_connection.stdout.split()[3] }}"
+ssh_guard_rules: /etc/kolumbs/ssh-guard.nft
+ssh_guard_undo: /run/ssh-guard-undo.nft
+ssh_guard_unit: kolumbs-ssh-guard
