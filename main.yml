@@ -35,7 +35,7 @@
         that:
           - apache_package_version is defined
           - (apache_package_version | string | length) > 0
-        fail_msg: "apache_package_version must be set (for example: 2.4.67*)."
+        fail_msg: "apache_package_version must be set (for example: 2.4.72*)."
 
     - name: Install Apache package using version constraint
       ansible.builtin.apt:
