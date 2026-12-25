@@ -1,0 +1,8 @@
+# Managed by infra-orchestrator: the TLS vhost serves the {{ static_site }} releases.
+# Included at the end of the vhost, so this overrides its earlier DocumentRoot.
+DocumentRoot "/opt/{{ static_site }}/current"
+<Directory "/opt/{{ static_site }}">
+    Options FollowSymLinks
+    AllowOverride None
+    Require all granted
+</Directory>

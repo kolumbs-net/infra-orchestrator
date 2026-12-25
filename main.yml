@@ -200,6 +200,10 @@
     - name: Routes
       ansible.builtin.import_tasks: tasks/service_routes.yml
 
+    - name: Static site
+      ansible.builtin.include_tasks: tasks/static_site.yml
+      when: static_site is defined
+
     - name: Vhosts
       ansible.builtin.import_tasks: tasks/service_vhosts.yml
 
