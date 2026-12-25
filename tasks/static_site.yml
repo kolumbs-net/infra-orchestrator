@@ -1,0 +1,51 @@
+---
+# The static site served on the bare domain by the TLS vhost: files only, no
+# service, port or account of its own.
+#
+# The contract with the site's pipeline:
+#   - the runner account owns /opt/<static_site>; the pipeline puts a release
+#     there and points /opt/<static_site>/current at it
+#   - Apache serves /opt/<static_site>/current as the vhost's document root,
+#     and picks up a new release without a reload
+#
+# Until the first release exists the vhost keeps its hand-set document root, so
+# the playbook runs twice for a new site: once before its first deploy and once
+# after it.
+
+- name: "Static site: check its name"
+  ansible.builtin.assert:
+    that:
+      - static_site is match('^[a-z][a-z0-9-]*$')
+      - static_site not in all_service_slots | map(attribute='name')
+    fail_msg: static_site needs a lowercase name that no service slot uses.
+    quiet: true
+
+# Setgid to Apache's group: Apache reads what the runner writes here, and other
+# accounts cannot enter at all.
+- name: "Static site: deploy directory, owned by the runner"
+  ansible.builtin.file:
+    path: "/opt/{{ static_site }}"
+    state: directory
+    owner: "{{ github_runner_user }}"
+    group: "{{ apache_group }}"
+    mode: "2750"
+
+- name: "Static site: is there a release yet"
+  ansible.builtin.stat:
+    path: "/opt/{{ static_site }}/current/index.html"
+  register: static_site_release
+
+- name: "Static site: serve its releases"
+  ansible.builtin.template:
+    src: static-site.conf.j2
+    dest: "{{ apache_routes_dir }}/{{ static_site }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: static_site_release.stat.exists
+  notify: Reload Apache
+
+- name: "Static site: not served yet"
+  ansible.builtin.debug:
+    msg: "No release of {{ static_site }} yet: deploy it, then run the playbook again to serve it."
+  when: not static_site_release.stat.exists

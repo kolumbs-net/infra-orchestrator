@@ -1,6 +1,9 @@
 ---
 ansible_host: kolumbs.net
 
+# Served on the bare domain (tasks/static_site.yml).
+static_site: homepage
+
 service_slots:
   - name: botforge
     ports:

@@ -29,6 +29,7 @@ system_timezone: "Europe/Riga"
 apache_package_name: "apache2"
 apache_package_version: "2.4.72*" # allow distro-specific package suffixes while pinning major.minor.patch
 apache_service_name: "apache2"
+apache_group: "www-data"
 
 # --- Apache: Ansible-managed routes on the TLS vhost ---
 # The vhost itself (certificates, existing routes) is still hand-managed; it gets

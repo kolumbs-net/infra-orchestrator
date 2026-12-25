@@ -18,6 +18,7 @@ infra-orchestrator/
 │   ├── service_slot.yml     # Everything one service needs from the host
 │   ├── slot_firewall.yml    # Admits only the web server to ports routed across the LAN
 │   ├── service_routes.yml   # Every server's public routes, on the web server
+│   ├── static_site.yml      # The files-only site on the bare domain
 │   └── service_vhosts.yml   # Whole hosts (own name + certificate) proxied to a slot
 ├── templates/               # Toolchain manifest, service unit, sudoers, route, firewall
 ├── handlers/
@@ -282,6 +283,19 @@ A slot's ports and routes, like the port ranges and the SSH port, are internal d
 3. Run the playbook; then the service's pipeline can deploy it.
 
 A port is added to an existing slot the same way: one more entry under its `ports`.
+
+---
+
+## Static site
+
+The site on the bare domain is files only, so it needs no service slot: no account, port or systemd unit. The web server's `static_site` (`host_vars/<host>.yml`) names it, and it gets:
+
+- `/opt/<static_site>`, owned by the runner and readable by Apache (setgid `2750`); its pipeline puts a release there and points `/opt/<static_site>/current` at it
+- a file in `/etc/apache2/kolumbs.net.d/` that makes `current` the TLS vhost's document root; later deploys need no reload and no root
+
+The host has no Node.js (see `github_runner_version`), so a site that needs a build is built on a GitHub-hosted runner, and only the deploy job runs on the host.
+
+A new site takes two runs. The first creates the directory; until a release exists, the vhost keeps the document root set in it by hand. Deploy, then run the playbook again to switch. To go back to the old one, delete the site's file in `/etc/apache2/kolumbs.net.d/`, unset `static_site` and reload Apache.
 
 ---
 
