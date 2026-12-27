@@ -162,6 +162,8 @@ ansible-playbook main.yml
 
 > Ansible will prompt for your vault password on each run.
 
+If the Ansible SSH key has a passphrase, unlock it first with `ssh-add <key>`. Otherwise a host behind `ssh_jump_host` fails as unreachable with `Connection closed by UNKNOWN port 65535`.
+
 ### Target a specific host
 
 ```bash
@@ -228,8 +230,10 @@ The runner updates itself: GitHub refuses versions a few releases old, and a ref
 A runner that GitHub shows as offline has to be registered again, which a plain run cannot do (`config.sh` refuses while the old registration is there). It needs a fresh `vault_github_runner_access_token`:
 
 ```bash
-ansible-playbook main.yml --limit <host> -e reinstall_runner=true
+ansible-playbook main.yml --limit <host> -e '{"reinstall_runner": true}'
 ```
+
+The JSON form matters: `-e reinstall_runner=true` passes text, which Ansible 2.19 and newer refuse as a condition.
 
 The contract between infra and a service's pipeline:
 
