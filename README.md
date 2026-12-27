@@ -162,6 +162,8 @@ ansible-playbook main.yml
 
 > Ansible will prompt for your vault password on each run.
 
+If the Ansible SSH key has a passphrase, unlock it first with `ssh-add <key>`. Otherwise a host behind `ssh_jump_host` fails as unreachable with `Connection closed by UNKNOWN port 65535`.
+
 ### Target a specific host
 
 ```bash
