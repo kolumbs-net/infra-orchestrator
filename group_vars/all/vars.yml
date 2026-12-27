@@ -18,9 +18,8 @@ ansible_python_interpreter: /usr/bin/python3
 github_runner_access_token: "{{ vault_github_runner_access_token }}"
 github_runner_user: "{{ vault_github_runner_user }}"
 github_account: "kolumbs-net"
-# The newest release, and the runner keeps itself up to date: GitHub refuses
+# Hosts get the newest runner, and it keeps itself up to date: GitHub refuses
 # versions a few releases old, and the runner then stops for good.
-github_runner_version: "latest"
 # A 32-bit ARM userland is stuck on this one, with self-update off: from 2.338.0
 # the runner's service wrapper needs Node 24, which has no 32-bit ARM build, and
 # from 2.339.0 there is no 32-bit ARM runner. GitHub has refused 2.337.0 since
