@@ -1,0 +1,66 @@
+---
+# Debian's arm64 libraries for the 64-bit GitHub runner, on a host whose kernel is
+# 64-bit but whose system is 32-bit (see templates/arm64-libs.sh.j2). The
+# system's own packages stay as they are, and so do the programs a job starts:
+# the runner is the only 64-bit one.
+#
+# apt does not update these libraries on its own: every run of the playbook does.
+
+- name: "Runner libraries: directories"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ runner_arm64_libs_dir }}"
+    - "{{ runner_arm64_libs_dir }}/apt"
+    - "{{ runner_arm64_libs_dir }}/apt/state"
+    - "{{ runner_arm64_libs_dir }}/apt/cache"
+
+# Raspbian has no debian-archive-keyring package, so the keys come from here.
+- name: "Runner libraries: Debian's signing keys"
+  ansible.builtin.copy:
+    src: debian-bookworm.asc
+    dest: "{{ runner_arm64_libs_dir }}/apt/debian.asc"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "Runner libraries: package sources"
+  ansible.builtin.copy:
+    dest: "{{ runner_arm64_libs_dir }}/apt/sources.list"
+    content: "{{ runner_arm64_sources | join('\n') }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "Runner libraries: an empty package status"
+  ansible.builtin.copy:
+    dest: "{{ runner_arm64_libs_dir }}/apt/status"
+    content: ""
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "Runner libraries: apt settings"
+  ansible.builtin.template:
+    src: arm64-apt.conf.j2
+    dest: "{{ runner_arm64_libs_dir }}/apt/apt.conf"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "Runner libraries: script"
+  ansible.builtin.template:
+    src: arm64-libs.sh.j2
+    dest: "{{ runner_arm64_libs_dir }}/update"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "Runner libraries: get or update them"
+  ansible.builtin.command: "{{ runner_arm64_libs_dir }}/update"
+  register: runner_arm64_libs
+  changed_when: "'updated' in runner_arm64_libs.stdout"

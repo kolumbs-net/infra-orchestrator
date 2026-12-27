@@ -1,0 +1,61 @@
+#!/bin/bash
+# Managed by infra-orchestrator (tasks/runner_arm64_libs.yml).
+#
+# Puts Debian's arm64 libraries beside this 32-bit system's own, so that the
+# 64-bit GitHub runner can start. Prints "updated" when it changed anything.
+#
+# They are unpacked, not installed: apt wants the same version of a library for
+# both architectures, and Raspbian's own builds differ from Debian's. apt still
+# resolves and verifies them, in a root of its own, and never sees them on this
+# system. All the system gets is two links:
+#   /lib/ld-linux-aarch64.so.1 and /usr/lib/aarch64-linux-gnu
+set -euo pipefail
+
+root={{ runner_arm64_libs_dir }}
+packages=({{ runner_arm64_packages | join(' ') }})
+libs=/usr/lib/aarch64-linux-gnu
+loader=/lib/ld-linux-aarch64.so.1
+
+for link in "$libs" "$loader"; do
+    if [ -e "$link" ] && [ ! -L "$link" ]; then
+        echo "$link exists and is not ours: leaving it alone" >&2
+        exit 1
+    fi
+done
+
+export APT_CONFIG=$root/apt/apt.conf
+apt-get -qq update
+apt-get -qq clean
+
+# The exact packages, with their checksums: a new set gets a directory of its own.
+wanted=$(apt-get -qq --print-uris install "${packages[@]}" | grep "^'")
+new=$root/sets/$(sha256sum <<<"$wanted" | cut -c1-16)
+
+if [ ! -d "$new" ]; then
+    apt-get -qq -y --download-only install "${packages[@]}" >/dev/null
+    work=$(mktemp -d "$root/work.XXXXXX")
+    trap 'rm -rf "$work"' EXIT
+    mkdir "$work/all" "$work/set"
+    chmod 0755 "$work/set"
+    for deb in "$root"/apt/cache/archives/*.deb; do
+        dpkg-deb --fsys-tarfile "$deb" | tar -x --keep-directory-symlink -C "$work/all"
+    done
+    for dir in "$work/all/lib/aarch64-linux-gnu" "$work/all$libs"; do
+        [ ! -d "$dir" ] || cp -a "$dir/." "$work/set/"
+    done
+    # Proves that this kernel runs 64-bit programs and that the set is complete.
+    for lib in libstdc++.so.6 libssl.so.3; do
+        "$work/set/ld-linux-aarch64.so.1" --library-path "$work/set" --list "$work/set/$lib" >/dev/null
+    done
+    mkdir -p "$root/sets"
+    mv "$work/set" "$new"
+    apt-get -qq clean
+fi
+
+if [ "$(readlink "$libs" || true)" != "$new" ] || [ "$(readlink "$loader" || true)" != "$libs/ld-linux-aarch64.so.1" ]; then
+    ln -sfn "$new" "$libs.new"
+    mv -T "$libs.new" "$libs"
+    ln -sfn "$libs/ld-linux-aarch64.so.1" "$loader"
+    echo updated
+fi
+find "$root/sets" -mindepth 1 -maxdepth 1 ! -path "$new" -exec rm -rf {} +

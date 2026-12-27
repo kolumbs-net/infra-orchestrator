@@ -1,0 +1,17 @@
+// Managed by infra-orchestrator: apt's own root for the runner's arm64
+// libraries, apart from the system's packages.
+Dir::Etc::sourcelist "{{ runner_arm64_libs_dir }}/apt/sources.list";
+Dir::Etc::sourceparts "/dev/null";
+Dir::Etc::parts "/dev/null";
+Dir::Etc::preferences "/dev/null";
+Dir::Etc::preferencesparts "/dev/null";
+Dir::State "{{ runner_arm64_libs_dir }}/apt/state";
+Dir::State::status "{{ runner_arm64_libs_dir }}/apt/status";
+Dir::Cache "{{ runner_arm64_libs_dir }}/apt/cache";
+APT::Architecture "arm64";
+APT::Architectures { "arm64"; };
+APT::Install-Recommends "false";
+Acquire::Languages "none";
+// A mirror that fails or is not signed by Debian stops the run; without this apt
+// only warns and goes on with old lists.
+APT::Update::Error-Mode "any";
