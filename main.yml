@@ -135,14 +135,23 @@
       vars:
         github_actions_architecture_by_dpkg: *arch_map
 
-    - name: Ensure the pinned runner version can run on this architecture
-      ansible.builtin.assert:
-        that:
-          - runner_arch != 'arm' or github_runner_version is version(github_runner_last_armhf_version, '<=')
-        fail_msg: >-
-          Runner {{ github_runner_version }} cannot start on a 32-bit ARM userland: its
-          service wrapper needs Node 24, which has no armv7 build. The newest that runs
-          here is {{ github_runner_last_armhf_version }}.
+    # Not left to the role ("latest"): it skips the lookup for every host when the
+    # first one is on a fixed version.
+    - name: Find the newest runner release
+      ansible.builtin.uri:
+        url: https://api.github.com/repos/actions/runner/releases/latest
+        return_content: true
+      register: newest_runner
+      run_once: true
+      delegate_to: localhost
+      become: false
+      check_mode: false
+
+    - name: Choose the runner version
+      ansible.builtin.set_fact:
+        host_runner_version: >-
+          {{ github_runner_last_armhf_version if runner_arch == 'arm'
+             else newest_runner.json.tag_name | regex_replace('^v', '') }}
 
     # The role asks GitHub's API for a registration token with this personal
     # access token; the short-lived token on GitHub's "New runner" page does not
@@ -169,9 +178,9 @@
     - role: monolithprojects.github_actions_runner
       vars:
         access_token: "{{ github_runner_access_token }}"
-        runner_version: "{{ github_runner_version }}"
-        # Without this the runner updates itself to the newest release, past the pin.
-        runner_extra_config_args: "--disableupdate"
+        runner_version: "{{ host_runner_version }}"
+        # Without this a 32-bit runner updates itself to a release that cannot start.
+        runner_extra_config_args: "{{ '--disableupdate' if runner_arch == 'arm' else '' }}"
         runner_org: true
         runner_group: "Default"
         hide_sensitive_logs: false

@@ -223,6 +223,14 @@ A service slot is everything a service needs from the host so that its own pipel
 
 Every server gets its own GitHub Actions runner, named and labelled after its inventory name, so a service's workflow picks its host with `runs-on: [self-hosted, <host>]`.
 
+The runner updates itself: GitHub refuses versions a few releases old, and a refused runner stops for good. The playbook installs the newest release and never puts an older one back. A host with a 32-bit userland is the exception (see `github_runner_last_armhf_version`).
+
+A runner that GitHub shows as offline has to be registered again, which a plain run cannot do (`config.sh` refuses while the old registration is there). It needs a fresh `vault_github_runner_access_token`:
+
+```bash
+ansible-playbook main.yml --limit <host> -e reinstall_runner=true
+```
+
 The contract between infra and a service's pipeline:
 
 - the runner account owns `/opt/<service>`; the pipeline puts a release there and points `/opt/<service>/current` at it
@@ -325,7 +333,7 @@ The site on the bare domain is files only, so it needs no service slot: no accou
 - `/opt/<static_site>`, owned by the runner and readable by Apache (setgid `2750`); its pipeline puts a release there and points `/opt/<static_site>/current` at it
 - a file in `/etc/apache2/kolumbs.net.d/` that makes `current` the TLS vhost's document root; later deploys need no reload and no root
 
-The host has no Node.js (see `github_runner_version`), so a site that needs a build is built on a GitHub-hosted runner, and only the deploy job runs on the host.
+The host has no Node.js (see `github_runner_last_armhf_version`), so a site that needs a build is built on a GitHub-hosted runner, and only the deploy job runs on the host.
 
 A new site takes two runs. The first creates the directory; until a release exists, the vhost keeps the document root set in it by hand. Deploy, then run the playbook again to switch. To go back to the old one, delete the site's file in `/etc/apache2/kolumbs.net.d/`, unset `static_site` and reload Apache.
 
