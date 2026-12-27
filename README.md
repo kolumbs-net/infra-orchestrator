@@ -223,7 +223,9 @@ A service slot is everything a service needs from the host so that its own pipel
 
 Every server gets its own GitHub Actions runner, named and labelled after its inventory name, so a service's workflow picks its host with `runs-on: [self-hosted, <host>]`.
 
-The runner updates itself: GitHub refuses versions a few releases old, and a refused runner stops for good. The playbook installs the newest release and never puts an older one back. A host with a 32-bit userland is the exception (see `github_runner_last_armhf_version`).
+The runner updates itself: GitHub refuses versions a few releases old, and a refused runner stops for good. The playbook installs the newest release and never puts an older one back.
+
+GitHub makes no 32-bit ARM runner any more. A host with a 32-bit userland on a 64-bit kernel gets the 64-bit runner; everything a job starts there is still the host's own 32-bit programs, so builds come out 32-bit too. The runner needs arm64 libraries, which `tasks/runner_arm64_libs.yml` takes from Debian and keeps in `/opt/arm64`, outside the system's packages. `apt upgrade` does not update them; each playbook run does. To remove them, delete `/opt/arm64` and the links `/usr/lib/aarch64-linux-gnu` and `/lib/ld-linux-aarch64.so.1`.
 
 A runner that GitHub shows as offline has to be registered again, which a plain run cannot do (`config.sh` refuses while the old registration is there). It needs a fresh `vault_github_runner_access_token`:
 
@@ -333,7 +335,7 @@ The site on the bare domain is files only, so it needs no service slot: no accou
 - `/opt/<static_site>`, owned by the runner and readable by Apache (setgid `2750`); its pipeline puts a release there and points `/opt/<static_site>/current` at it
 - a file in `/etc/apache2/kolumbs.net.d/` that makes `current` the TLS vhost's document root; later deploys need no reload and no root
 
-The host has no Node.js (see `github_runner_last_armhf_version`), so a site that needs a build is built on a GitHub-hosted runner, and only the deploy job runs on the host.
+The host has no Node.js, so a site that needs a build is built on a GitHub-hosted runner, and only the deploy job runs on the host.
 
 A new site takes two runs. The first creates the directory; until a release exists, the vhost keeps the document root set in it by hand. Deploy, then run the playbook again to switch. To go back to the old one, delete the site's file in `/etc/apache2/kolumbs.net.d/`, unset `static_site` and reload Apache.
 

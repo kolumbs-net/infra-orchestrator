@@ -20,11 +20,15 @@ github_runner_user: "{{ vault_github_runner_user }}"
 github_account: "kolumbs-net"
 # Hosts get the newest runner, and it keeps itself up to date: GitHub refuses
 # versions a few releases old, and the runner then stops for good.
-# A 32-bit ARM userland is stuck on this one, with self-update off: from 2.338.0
-# the runner's service wrapper needs Node 24, which has no 32-bit ARM build, and
-# from 2.339.0 there is no 32-bit ARM runner. GitHub has refused 2.337.0 since
-# December 2026, so such a host needs a 64-bit OS to run jobs again.
-github_runner_last_armhf_version: "2.337.0"
+# There is no 32-bit ARM runner any more (none from 2.339.0, and GitHub has refused
+# 2.337.0 since December 2026). A 32-bit system on a 64-bit kernel gets the 64-bit
+# runner, with Debian's arm64 libraries for it (tasks/runner_arm64_libs.yml).
+runner_arm64_libs_dir: /opt/arm64
+runner_arm64_packages: [libc6, libstdc++6, libgcc-s1, zlib1g, libssl3, libicu72, libgssapi-krb5-2]
+runner_arm64_sources:
+  - "deb [signed-by={{ runner_arm64_libs_dir }}/apt/debian.asc] http://deb.debian.org/debian bookworm main"
+  - "deb [signed-by={{ runner_arm64_libs_dir }}/apt/debian.asc] http://deb.debian.org/debian bookworm-updates main"
+  - "deb [signed-by={{ runner_arm64_libs_dir }}/apt/debian.asc] http://security.debian.org/debian-security bookworm-security main"
 
 system_timezone: "Europe/Riga"
 
