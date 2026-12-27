@@ -108,6 +108,9 @@
 
 - name: Provision GitHub Actions runners
   hosts: servers
+  # The role looks up the newest release once, from the first host's settings:
+  # next to a host on a fixed version, the others would not get it.
+  serial: 1
   become: true
   pre_tasks:
     - name: Detect userland architecture
@@ -135,15 +138,6 @@
       vars:
         github_actions_architecture_by_dpkg: *arch_map
 
-    - name: Ensure the pinned runner version can run on this architecture
-      ansible.builtin.assert:
-        that:
-          - runner_arch != 'arm' or github_runner_version is version(github_runner_last_armhf_version, '<=')
-        fail_msg: >-
-          Runner {{ github_runner_version }} cannot start on a 32-bit ARM userland: its
-          service wrapper needs Node 24, which has no armv7 build. The newest that runs
-          here is {{ github_runner_last_armhf_version }}.
-
     # The role asks GitHub's API for a registration token with this personal
     # access token; the short-lived token on GitHub's "New runner" page does not
     # work here.
@@ -169,9 +163,9 @@
     - role: monolithprojects.github_actions_runner
       vars:
         access_token: "{{ github_runner_access_token }}"
-        runner_version: "{{ github_runner_version }}"
-        # Without this the runner updates itself to the newest release, past the pin.
-        runner_extra_config_args: "--disableupdate"
+        runner_version: "{{ github_runner_last_armhf_version if runner_arch == 'arm' else github_runner_version }}"
+        # Without this a 32-bit runner updates itself to a release that cannot start.
+        runner_extra_config_args: "{{ '--disableupdate' if runner_arch == 'arm' else '' }}"
         runner_org: true
         runner_group: "Default"
         hide_sensitive_logs: false
